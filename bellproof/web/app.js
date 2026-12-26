@@ -872,7 +872,7 @@ async function profilePage(here) {
 
   const left = () => now.profile ? [h("h1", {}, "Your profile"), now.why && now.better.length ? p(now.why, "lead") : null,
     h("div", {}, now.sections.map(s => h("button", { type: "button", class: "part", "aria-pressed": String(picked === s.id), "data-focus": s.id, onclick: () => { picked = s.id; view.classList.remove("folded"); draw(); } },
-      h("h3", {}, s.name), h("span", {}, s.now || "Not in your file.")))),
+      h("h3", {}, s.name, now.better.some(b => b.id === s.id) ? h("small", {}, "New text ready") : null), h("span", {}, s.now || "Not in your file.")))),
     skills(),
     p("Bellproof cannot change your LinkedIn. You copy what you like and paste it there yourself.", "dim"),
     h("div", { class: "foot" }, button("Delete my profile data from this app", async () => { now = await api("/api/profile/forget", {}); picked = null; draw(); toast("Deleted from this laptop."); }, "quiet bad"))]
@@ -890,7 +890,11 @@ async function profilePage(here) {
     await sleep(900);
     if (!here() || !now.job || now.job.state !== "running") continue;
     const next = await api("/api/profile").catch(() => null);
-    if (next && here() && !same(now, next)) { now = next; draw(); }
+    if (next && here() && !same(now, next)) {
+      now = next;
+      if (now.job && now.job.state === "done" && now.better.length) picked = now.better[0].id;  // show what is new
+      draw();
+    }
   }
 }
 
