@@ -270,9 +270,10 @@ function repoPicker(about, wanted, changed = () => {}) {
   const draw = () => {
     const known = about.repos.map(r => r.name);
     const own = about.repos.filter(r => !r.fork || picked.has(r.name));
+    own.sort((a, b) => picked.has(b.name) - picked.has(a.name));  // what you picked comes first
     const extra = [...picked].filter(repo => !known.includes(repo)).map(repo => ({ name: repo }));
     box.replaceChildren(...(asking ? [p("Only your public repos are read. No sign-in."), name] : [
-      h("fieldset", { class: "chips", "aria-label": "Repos to look in" }, [...own, ...extra].map(repo => h("label", { title: repo.about || "" },
+      h("fieldset", { class: "chips", "aria-label": "Repos to look in" }, [...extra, ...own].map(repo => h("label", { title: repo.about || "" },
         h("input", {
           type: "checkbox", checked: picked.has(repo.name),
           onchange: e => { e.target.checked ? picked.add(repo.name) : picked.delete(repo.name); },
@@ -418,11 +419,13 @@ async function privatePage(here) {
 const SAYS = {
   backed: "Backed", opinion: "Your opinion", too_strong: "Too strong", user_confirmed: "You vouch for it", not_found: "Nothing found",
   contradicted: "Your work says something else", blank: "Your words go here", ai_opinion: "The AI's opinion",
+  no_fact: "Nothing to check", odd_tag: "Tag not in your work", ai_link: "The AI's link",
 };
 const TITLES = {
   backed: "Your work shows this.", opinion: "This is your opinion.", too_strong: "This says more than your work shows.",
   user_confirmed: "You vouch for this.", not_found: "Nothing shows this.", contradicted: "Your work says something else.",
   blank: "Your own words go here.", ai_opinion: "The AI wrote this opinion.",
+  no_fact: "Nothing to check here.", odd_tag: "This tag is not in your work.", ai_link: "The AI added this link.",
 };
 const FROM = {
   test: "from a test", code: "from the code", commit: "from a commit message",
@@ -473,25 +476,55 @@ async function draftPage(here, number) {
   const done = () => ["posted", "posting", "unsure"].includes(draft.state);
   const todo = () => draft.sentences.map((s, i) => i).filter(i => {
     const s = draft.sentences[i];
-    return s.light === "stop" || (s.light === "caution" && !kept.has(s.text) && s.claims.some(c => ["too_strong", "ai_opinion"].includes(c.verdict)));
+    return s.light === "stop" || (s.light === "caution" && !kept.has(s.text) && s.claims.some(c => ["too_strong", "ai_opinion", "odd_tag", "ai_link"].includes(c.verdict)));
   });
   const change = async (path, body) => { draft = await api(`/api/drafts/${number}/${path}`, body); picked = null; mode = ""; };
 
   const start = async () => { await change("check", {}); draw(); };
   // Any change needs a new check. Sentences that stayed the same use their saved answers.
   const changed = async (path, body, said) => { await change(path, body); draw(); toast(said); await start(); };
+  // What you typed but did not save yet. It waits here when you look at another page.
+  const unsaved = {
+    name: `edit-${number}`,
+    get() { try { const old = JSON.parse(sessionStorage.getItem(this.name)); return old && old.from === draft.text ? old.text : null; } catch { return null; } },
+    set(text) { sessionStorage.setItem(this.name, JSON.stringify({ from: draft.text, text })); },
+    clear() { sessionStorage.removeItem(this.name); },
+  };
   const edit = () => { mode = "edit"; draw(); leftBox.querySelector("textarea").focus(); };
+  // Opens the text with this sentence selected, so you can type over it.
+  const editAt = (s, all = true) => () => {
+    const from = letters().slice(0, s.start).join("").length, box = (edit(), editor.box);
+    if (box.value !== draft.text) return;
+    box.setSelectionRange(all ? from : from + s.text.length, from + s.text.length);
+    // The box is as tall as its text, so the page has to scroll to the right part itself.
+    leftBox.scrollTop = Math.max(0, box.offsetTop + box.offsetHeight * from / (box.value.length || 1) - leftBox.clientHeight / 3);
+  };
   const pick = i => () => { picked = i; view.classList.remove("folded"); draw(); };
   const next = () => { picked = null; draw(); };
 
   const letters = () => Array.from(draft.text);  // places are counted in whole signs, so an emoji is one
   const without = s => {
     const all = letters();
-    const before = all.slice(0, s.start).join("").replace(/(^|\n)[ \t•-]+$/, "$1").replace(/[ \t]+$/, "");
-    const after = all.slice(s.end).join("").replace(/^[ \t]+/, "");
+    let before = all.slice(0, s.start).join("");
+    let after = all.slice(s.end).join("").replace(/^[ \t]+/, "");
+    // A list item goes with its bullet or number and its line, unless there is more on that line.
+    const item = (!after || after.startsWith("\n")) && before.match(/(?:^|\n)([ \t]*(?:[•*→▪–—-][ \t]*|(\d{1,2})[.)][ \t]+))$/);
+    if (item) {
+      before = before.slice(0, before.length - item[1].length);
+      after = after.slice(1);
+      let number = Number(item[2]);  // the items after it move up one
+      after = number ? after.split("\n").map(line => {
+        const next = line.match(/^([ \t]*)(\d{1,2})([.)][ \t].*)$/);
+        return next && Number(next[2]) === number + 1 ? `${next[1]}${number++}${next[3]}` : line;
+      }).join("\n") : after;
+    }
+    before = before.replace(/[ \t]+$/, "");
     const gap = before && !before.endsWith("\n") && after && !after.startsWith("\n") ? " " : "";
     return (before + gap + after).replace(/\n{3,}/g, "\n\n").trim();
   };
+
+  // The sentence the panel talks about.
+  const current = () => picked ?? (draft.checked && held() && !running() ? todo()[0] : undefined);
 
   // ---- the left side ----
 
@@ -499,7 +532,7 @@ async function draftPage(here, number) {
   const post = () => {
     const all = letters(), out = [];
     let at = 0;
-    const now = picked ?? (draft.checked && held() && !running() ? todo()[0] : undefined);
+    const now = current();
     draft.sentences.forEach((s, i) => {
       const before = looks.get(s.text) || "raw", look = s.light || (running() ? before : "raw");
       const span = sentenceSpan(s, i, before, now === i, pick(i));
@@ -521,7 +554,10 @@ async function draftPage(here, number) {
       draft.title ? p(draft.title, "name") : null,
       draft.ai && !done() && mode !== "edit" ? p("The AI wrote the first draft. Make it sound like you before you say yes.", "dim") : null,
       mode === "edit" ? [editor.box, editor.count] : post(),
-      mode === "edit" || running() || done() ? null : h("div", { class: "foot" }, button("Edit", edit, "quiet"),
+      mode === "edit" || running() || done() ? null : h("div", { class: "foot" }, button("Edit", () => {
+        const s = draft.sentences[current()];
+        (s ? editAt(s, false) : edit)();
+      }, "quiet"),
         draft.state === "rejected" ? button("Delete it for good", removeDraft, "quiet bad")
           : button("Reject", async () => { await change("reject", {}); draw(); }, "quiet"))];
   };
@@ -542,7 +578,7 @@ async function draftPage(here, number) {
     const loud = loudWords(s.text, s.softer);
     const title = worst.verdict === "too_strong" && loud.length === 1 ? `“${loud[0][0].toUpperCase()}${loud[0].slice(1)}” is more than your work shows.` : TITLES[worst.verdict];
     const body = [
-      lone ? (worst.light === "go" && worst.verdict !== "opinion" ? null : p(why(worst))) : p(`This sentence says ${s.claims.length} things.`),
+      lone ? (worst.verdict === "backed" ? null : p(why(worst))) : p(`This sentence says ${s.claims.length} things.`),
       s.softer && open ? h("p", { class: "try" }, h("small", {}, "Say this instead"), s.softer) : null,
       lone ? proof(worst) : h("ul", { class: "claims" }, worstFirst(s.claims).map(c => h("li", {},
         h("div", { class: "line" }, mark(c.light), h("div", {}, c.claim, h("small", {}, SAYS[c.verdict]))),
@@ -551,16 +587,16 @@ async function draftPage(here, number) {
     const acts = [];
     if (open && s.light !== "go") {
       const several = draft.sentences.length > 1;
-      const drop = [several ? "Take it out" : "Change it", several ? () => changed("edit", { text: without(s), seen: draft.text }, "Taken out. Checking the rest again.") : edit];
+      const drop = [several ? "Take it out" : "Change it", several ? () => changed("edit", { text: without(s), seen: draft.text }, "Taken out. Checking the rest again.") : editAt(s)];
       const keep = async () => { kept.add(s.text); next(); };
       if (s.softer) {
         acts.push(big("Use these words", () => changed("softer", { start: s.start, seen: draft.text }, "Swapped. Checking it again.")),
           s.light === "stop" ? button(...drop) : button("Keep mine", keep));
-      } else if (worst.verdict === "blank") acts.push(big("Write it", edit), several ? button(...drop) : null);
-      else if (s.light === "stop" && !lone) acts.push(big("Change it", edit), several ? button(...drop) : null);
-      else if (s.light === "stop") acts.push(big(...drop), worst.verdict === "not_found" ? button("It is true, I vouch for it", vouch(worst)) : several ? button("Change it", edit) : null);
-      else if (worst.verdict === "ai_opinion") acts.push(big("Yes, I think so too", keep), button("Change it", edit));
-      else if (worst.verdict === "too_strong") acts.push(big("Change it", edit), button("Keep mine", keep));
+      } else if (worst.verdict === "blank") acts.push(big("Write it", editAt(s)), several ? button(...drop) : null);
+      else if (s.light === "stop" && !lone) acts.push(big("Change it", editAt(s)), several ? button(...drop) : null);
+      else if (s.light === "stop") acts.push(big(...drop), worst.verdict === "not_found" ? button("It is true, I vouch for it", vouch(worst)) : several ? button("Change it", editAt(s)) : null);
+      else if (worst.verdict === "ai_opinion") acts.push(big("Yes, I think so too", keep), button("Change it", editAt(s)));
+      else if (["too_strong", "odd_tag", "ai_link"].includes(worst.verdict)) acts.push(big("Change it", editAt(s)), button("Keep mine", keep));
     }
     if (picked !== null && !(left.length && left[0] === i)) acts.push(button(open && left.length ? "Go to what is left" : "Back", next));
     return sheet(steps(), title, body, acts);
@@ -575,8 +611,9 @@ async function draftPage(here, number) {
     if (mode === "edit") {
       return repoSheet(editor.picker, "Changing your text", "Look for proof in", "Save and check", async () => {
         await change("edit", { text: editor.box.value, seen: draft.text, repos: editor.picker.need() });
+        unsaved.clear();
         await start();
-      }, { second: button("Cancel", () => { mode = ""; draw(); }) });
+      }, { second: button("Cancel", () => { unsaved.clear(); mode = ""; draw(); }) });
     }
     if (picked !== null && draft.sentences[picked]?.claims.length) return about1(picked);
     if (draft.state === "posted") {
@@ -635,7 +672,7 @@ async function draftPage(here, number) {
   const draw = () => {
     if (!here()) return;
     if (mode === "edit" && drawnMode !== "edit") {
-      const { box, count } = writing(draft.text, "Your post", "");
+      const { box, count } = writing(unsaved.get() ?? draft.text, "Your post", "", text => unsaved.set(text));
       editor = { box, count, picker: null };
       editor.picker = repoPicker(about, draft.repos, () => { if (editor.picker) draw(); });
     }
@@ -654,6 +691,10 @@ async function draftPage(here, number) {
   };
 
   markTab(isPost() ? "#/" : "#/profile");
+  if (unsaved.get() !== null && !running() && !done()) {
+    mode = "edit";
+    toast("Your changes are still here. They are not saved yet.");
+  }
   draw();
   while (here()) {
     await sleep(900);
@@ -846,7 +887,7 @@ async function profilePage(here) {
 
   const left = () => now.profile ? [h("h1", {}, "Your profile"), now.why && now.better.length ? p(now.why, "lead") : null,
     h("div", {}, now.sections.map(s => h("button", { type: "button", class: "part", "aria-pressed": String(picked === s.id), "data-focus": s.id, onclick: () => { picked = s.id; view.classList.remove("folded"); draw(); } },
-      h("h3", {}, s.name), h("span", {}, s.now || "Not in your file.")))),
+      h("h3", {}, s.name, now.better.some(b => b.id === s.id) ? h("small", {}, "New text ready") : null), h("span", {}, s.now || "Not in your file.")))),
     skills(),
     p("Bellproof cannot change your LinkedIn. You copy what you like and paste it there yourself.", "dim"),
     h("div", { class: "foot" }, button("Delete my profile data from this app", async () => { now = await api("/api/profile/forget", {}); picked = null; draw(); toast("Deleted from this laptop."); }, "quiet bad"))]
@@ -864,7 +905,11 @@ async function profilePage(here) {
     await sleep(900);
     if (!here() || !now.job || now.job.state !== "running") continue;
     const next = await api("/api/profile").catch(() => null);
-    if (next && here() && !same(now, next)) { now = next; draw(); }
+    if (next && here() && !same(now, next)) {
+      now = next;
+      if (now.job && now.job.state === "done" && now.better.length) picked = now.better[0].id;  // show what is new
+      draw();
+    }
   }
 }
 

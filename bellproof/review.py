@@ -14,11 +14,41 @@ from .evidence import tokens
 GO, CAUTION, STOP = "go", "caution", "stop"
 UNFILLED = "blank"          # a gap the AI left for your own words
 AI_OPINION = "ai_opinion"   # an opinion the AI wrote, not you
+NO_FACT = "no_fact"         # only a link or hashtags: there is nothing to judge
+ODD_TAG = "odd_tag"         # a hashtag for a technology your work does not show
+AI_LINK = "ai_link"         # a link the AI wrote, so it may lead nowhere
 LIGHTS = {
     BACKED: GO, OPINION: GO, TOO_STRONG: CAUTION, USER_CONFIRMED: CAUTION,
     NOT_FOUND: STOP, CONTRADICTED: STOP, UNFILLED: STOP, AI_OPINION: CAUTION,
+    NO_FACT: GO, ODD_TAG: CAUTION, AI_LINK: CAUTION,
 }
 AT_ONCE = 3  # each check starts one `claude` program, so keep this small
+
+
+TAG = re.compile(r"(?<!\w)#(\w+)")
+# Words that only point at a link. Any other word may be a claim, and is judged.
+POINTING = set("a app at check code demo docs full github here home in is it link links live my on out page post "
+               "project read readme repo repository see site source the this to try video watch website".split())
+TECH = (facts.KNOWN_TECH | set(" ".join(facts.LANGUAGE_BY_SUFFIX.values()).split())) - {"github"}
+
+
+def no_fact(sentence, evidence):
+    """The ready answer for a line of only links and hashtags. None if it says anything more."""
+    rest = facts.without_links(sentence)
+    tags = TAG.findall(rest)
+    if rest == sentence and not tags or set(re.findall(r"\w+", TAG.sub(" ", rest).lower())) - POINTING:
+        return None
+    odd = facts.missing_names(" ".join(t.lower() for t in tags if t.lower() in TECH), evidence) if tags else []
+    if odd:
+        return ready(sentence, ODD_TAG, f"The work you picked does not show {', '.join('#' + t for t in odd)}.")
+    return ready(sentence, NO_FACT, "A link or a hashtag is no fact, so there is nothing to prove. "
+                                    + ("Open the link once yourself." if rest != sentence else "Readers use tags to find posts."))
+
+
+def ready(claim, verdict, reason):
+    """An answer that plain code gives, without the AI."""
+    return {"claim": claim, "verdict": verdict, "light": LIGHTS[verdict], "quote": "", "ref": "", "strength": "",
+            "softer": "", "url": "", "reason": reason}
 
 
 def plain(sentence):
@@ -116,23 +146,27 @@ def check_text(text, checker, versions=None, progress=lambda step, done, total: 
         raise ValueError("There is no sentence to check.")
     parts = [text[start:end] for start, end in spans]
     progress("Cutting your post into single claims", 0, 0)
-    gaps = [part for part in parts if BLANK.search(part)]
+    shown = "\n".join([checker.context] + [f"{s.path}\n{s.text}" for s in checker.index.sources])
+    results = {}
+    for part in parts:
+        answer = (ready(part, UNFILLED, "Only you can write this. Edit it, or remove it.") if BLANK.search(part)
+                  else no_fact(part, shown))
+        if answer:
+            results[part] = answer
+    gaps = list(results)
     full = [part for part in parts if part not in gaps]
     under = link_claims(full, splitting.split("\n".join(full) if gaps else text, checker.backend)) if full else []
     linked = iter(under)
     under = [[part] if part in gaps else next(linked) for part in parts]
     jobs = list(dict.fromkeys(claim for own in under for claim in own if claim not in gaps))
     around = {plain(part): " ".join(p for p in parts[max(0, i - 2):i] if p not in gaps) for i, part in enumerate(parts)}
-    results = {gap: {"claim": gap, "verdict": UNFILLED, "light": STOP, "quote": "", "ref": "", "strength": "",
-                     "softer": "", "url": "", "reason": "Only you can write this. Edit it, or remove it."}
-               for gap in gaps}
     progress("Looking for evidence", 0, len(jobs))
     pool = ThreadPoolExecutor(AT_ONCE)
     try:
         waiting = {pool.submit(checker.check, claim, around.get(plain(claim), "")): claim for claim in jobs}
         for done in as_completed(waiting):
             results[waiting[done]] = describe(done.result(), checker.index, versions or {})
-            progress("Looking for evidence", len(results) - len(set(gaps)), len(jobs))
+            progress("Looking for evidence", len(results) - len(gaps), len(jobs))
     finally:
         pool.shutdown(wait=True, cancel_futures=True)  # answers we already have are saved
     return finish([
@@ -142,13 +176,16 @@ def check_text(text, checker, versions=None, progress=lambda step, done, total: 
 
 
 def doubt_ai_opinions(check, text, ai_text):
-    """An opinion that the AI wrote is not yours until you say so."""
+    """An opinion or a link that the AI wrote is not yours until you say so."""
     for sentence in check["sentences"]:
         if text[sentence["start"]:sentence["end"]] in ai_text:
             for item in sentence["claims"]:
                 if item["verdict"] == OPINION:
                     item.update(verdict=AI_OPINION, light=CAUTION,
                                 reason="The AI wrote this opinion. Keep it only if you really think so.")
+                elif item["light"] == GO and facts.LINK.search(text[sentence["start"]:sentence["end"]]):
+                    item.update(verdict=AI_LINK, light=CAUTION,
+                                reason="The AI wrote this link. Open it first, to see that it is right.")
     return finish(check["sentences"])
 
 
