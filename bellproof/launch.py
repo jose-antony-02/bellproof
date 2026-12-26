@@ -48,5 +48,6 @@ def start(args):
     try:
         server.serve_forever()
     finally:
+        server.phone.off()
         server.server_close()
         app.close()
