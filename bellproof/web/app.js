@@ -506,9 +506,18 @@ async function draftPage(here, number) {
   const without = s => {
     const all = letters();
     let before = all.slice(0, s.start).join("");
-    const after = all.slice(s.end).join("").replace(/^[ \t]+/, "");
-    // The bullet or list number goes too, unless there is more on that line.
-    before = !after || after.startsWith("\n") ? before.replace(/(^|\n)[ \t•*→▪–—-]*(?:\d{1,2}[.)][ \t]+)?$/, "$1") : before;
+    let after = all.slice(s.end).join("").replace(/^[ \t]+/, "");
+    // A list item goes with its bullet or number and its line, unless there is more on that line.
+    const item = (!after || after.startsWith("\n")) && before.match(/(?:^|\n)([ \t]*(?:[•*→▪–—-][ \t]*|(\d{1,2})[.)][ \t]+))$/);
+    if (item) {
+      before = before.slice(0, before.length - item[1].length);
+      after = after.slice(1);
+      let number = Number(item[2]);  // the items after it move up one
+      after = number ? after.split("\n").map(line => {
+        const next = line.match(/^([ \t]*)(\d{1,2})([.)][ \t].*)$/);
+        return next && Number(next[2]) === number + 1 ? `${next[1]}${number++}${next[3]}` : line;
+      }).join("\n") : after;
+    }
     before = before.replace(/[ \t]+$/, "");
     const gap = before && !before.endsWith("\n") && after && !after.startsWith("\n") ? " " : "";
     return (before + gap + after).replace(/\n{3,}/g, "\n\n").trim();
