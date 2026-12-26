@@ -16,10 +16,11 @@ Think of a strict friend who reads your post before you send it.
 | Step | What you get |
 |---|---|
 | 1. Checker and its exam (**built**) | A score showing how often a false claim slips through |
-| 2. Drafting | Post ideas and drafts from your repos |
-| 3. Review screen | Yes, Edit, No, Copy |
-| 4. Posting | The post goes to LinkedIn |
-| 5. Profile help | Suggestions for your headline, About and skills, which you paste yourself |
+| 2. Screen (**built**) | Lights, evidence, Approve, Edit, Reject, Copy |
+| 3. Phone | The same page on your phone, at home |
+| 4. Drafting | Post ideas and drafts from your repos |
+| 5. Posting | The post goes to LinkedIn |
+| 6. Profile help | Suggestions for your headline, About and skills, which you paste yourself |
 
 ## Rules built in
 

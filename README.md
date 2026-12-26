@@ -4,7 +4,7 @@ A helper for LinkedIn posts that asks "show me" before anything goes out.
 
 The goal: it drafts a post, checks each sentence against your public GitHub work, shows the evidence, and posts only after you say yes.
 
-**Status:** step 1 of 5. The checker and its exam work. There is no drafting, review screen or posting yet. See [the plan](docs/plan.md).
+**Status:** you can paste a post, see the evidence for every sentence, and approve, edit or reject it. See [the plan](docs/plan.md).
 
 **No score yet.** The exam has 72 claims, but the right answers are not all marked, so there is no number to show.
 
@@ -24,30 +24,53 @@ The goal: it drafts a post, checks each sentence against your public GitHub work
 | opinion | a feeling or plan, nothing to check |
 | user confirmed | you listed it in `data/confirmed.txt`; the code does not show it |
 
-## How to run it
+## Start it
 
-You need Python 3.10 or newer, Git, and one of:
+You need Python 3.10 or newer, Git, and [Claude Code](https://claude.com/claude-code), signed in once. Nothing else to install.
 
-- [Claude Code](https://claude.com/claude-code), signed in (the default), or
-- [Ollama](https://ollama.com) with the `qwen3:4b` model (runs on your own computer).
+- **Double-click `Bellproof.cmd`.** Your browser opens the app.
+- Keep the black window open while you use it. Close it to stop.
 
-Nothing else to install. Run these from the project folder.
+Not on Windows? Run this in the project folder:
 
-Check a sentence against a public repo:
+```powershell
+python -m bellproof
+```
+
+## Use it
+
+1. Paste your post and tick the public repos to look in.
+2. Press **Check it**. Every sentence gets a light:
+   - **green**: backed, or your own opinion
+   - **amber**: too strong, or only you vouch for it
+   - **red**: nothing found, or the work says something else
+3. Fix the reds: take the softer wording, edit, remove the sentence, or vouch for it yourself.
+4. Pull **Approve**, **Edit** or **Reject**. Your yes counts for those exact words only. Any change needs a new check.
+5. Press **Copy text** and paste it into LinkedIn.
+
+If you reach your Claude plan limit, the app says so and keeps what it already checked.
+
+## Who can open it
+
+- The app listens on your own computer only.
+- A browser needs a key. The start command gives one to your browser.
+- Other websites cannot read it or press its buttons (own address only, own page only, secret token).
+- Your posts and settings stay in the `data/` folder, which Git ignores.
+- What Claude sees: your post, and matching pieces of the public repos you picked.
+
+## Command line
+
+Check a sentence without the page:
 
 ```powershell
 python -m bellproof check "My tool stores notes in SQLite." --repo owner/name
 ```
 
-Add `--backend ollama` to use the local model. Local models load your graphics card and memory; if your graphics driver is unstable, this can crash the computer, so save your work first.
+Add `--backend ollama` to use a local model (`qwen3:4b` in [Ollama](https://ollama.com)). Local models load your graphics card and memory; if your graphics driver is unstable, this can crash the computer, so save your work first.
 
 ## The exam
 
-**1. You give the right answers.** The checker's answers are never shown while you do this. Quit any time; it carries on where you left off.
-
-```powershell
-python -m bellproof mark
-```
+**1. You give the right answers.** Open the **Exam** page in the app and press the big buttons. The checker's answers are never shown there. Stop any time; it carries on where you left off. (`python -m bellproof mark` does the same in a terminal.)
 
 **2. The checker takes the exam.** It saves as it goes. `--batch 10` stops after 10 AI calls; run it again to continue.
 
@@ -89,6 +112,12 @@ python -m pip install pytest
 
 ```powershell
 python -m pytest
+```
+
+To click around with a pretend AI, open the link this prints:
+
+```powershell
+python -m tests.demo
 ```
 
 ## Why this name?
