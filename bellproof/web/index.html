@@ -3,7 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#17231f">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0d0f12" media="(prefers-color-scheme: dark)">
 <title>Bellproof</title>
 <link rel="icon" href="/logo.svg">
 <link rel="apple-touch-icon" href="/icon-180.png">
@@ -11,15 +13,30 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Bellproof">
+<link rel="preload" href="/roboto-flex.woff" as="font" type="font/woff" crossorigin>
 <link rel="stylesheet" href="/app.css">
 <script src="/app.js" defer></script>
 </head>
 <body>
+<svg hidden aria-hidden="true">
+<symbol id="bell" viewBox="0 0 64 64"><path d="M32 7a16 16 0 0 0-16 16c0 13-3 19-8 24h24" fill="none" stroke="currentColor" stroke-width="4"/><path d="M32 5a18 18 0 0 1 18 18c0 12 3 18 8.500 26H32zM32 53h9a9 9 0 0 1-9 8z" fill="currentColor"/></symbol>
+<symbol id="ideas" viewBox="0 0 24 24"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.500 10.900V15h7v-1.100A6 6 0 0 0 12 3z"/></symbol>
+<symbol id="write" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16zM13 7l4 4"/></symbol>
+<symbol id="profile" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-5 4-7 8-7s7 2 8 7"/></symbol>
+<symbol id="settings" viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.500"/><circle cx="8" cy="17" r="2.500"/></symbol>
+<symbol id="go" viewBox="0 0 24 24"><path d="M5 13l4.500 4.500L19 7.500"/></symbol>
+<symbol id="caution" viewBox="0 0 24 24"><path d="M12 5v9M12 18.500v.1"/></symbol>
+<symbol id="stop" viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"/></symbol>
+<symbol id="wait" viewBox="0 0 24 24"><path d="M6 12h.1M12 12h.1M18 12h.1"/></symbol>
+<symbol id="next" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></symbol>
+</svg>
 <header class="top">
-<a class="brand" href="#/"><img src="/logo.svg" alt="" width="40" height="40"><b>bellproof</b></a>
+<a class="brand" href="#/" aria-label="Bellproof, start"><svg aria-hidden="true"><use href="#bell"/></svg><b>bellproof</b></a>
 <nav id="tabs" aria-label="Pages"></nav>
+<a id="gear" class="gear" href="#/settings" hidden><svg class="icon" aria-hidden="true"><use href="#settings"/></svg><span>Settings</span></a>
 </header>
-<main id="view" tabindex="-1"><p class="lead">Opening…</p></main>
+<main id="view" class="wide" tabindex="-1"><div id="left"><p class="dim">Opening…</p></div><section id="panel" aria-label="Next step" hidden></section></main>
 <div id="toast" role="status" aria-live="polite"></div>
+<div id="news" class="sr" role="status" aria-live="polite"></div>
 </body>
 </html>
