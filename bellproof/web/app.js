@@ -4,7 +4,8 @@
 const view = document.getElementById("view");
 let pageToken = "", me = null, visit = 0;
 
-const TABS = [["#/", "Write"], ["#/exam", "Exam"]];
+const ON_LAPTOP = location.hostname === "127.0.0.1";
+const TABS = [["#/", "Write"], ["#/exam", "Exam"], ...(ON_LAPTOP ? [["#/phone", "Phone"]] : [])];
 
 // ---- small helpers ----------------------------------------------------------
 
@@ -100,8 +101,29 @@ async function copyText(text) {
 
 function locked() {
   document.getElementById("tabs").replaceChildren();
+  me = null;
+  if (!ON_LAPTOP) return pairPage();
   show(h("h1", {}, "This browser has no key yet"),
     h("p", { class: "lead" }, "On the laptop, double-click Bellproof.cmd. It opens the app with a key for this browser."));
+}
+
+function pairPage() {
+  const given = (location.hash.match(/^#\/pair\/(\d{6})$/) || [])[1] || "";
+  const code = h("input", { type: "text", id: "code", class: "code", inputmode: "numeric", autocomplete: "one-time-code", maxlength: "6", placeholder: "000000" });
+  code.value = given;
+  const kind = /iPhone|iPad/.test(navigator.userAgent) ? "iPhone" : /Android/.test(navigator.userAgent) ? "Android phone" : "Phone";
+  const pair = act(async () => {
+    const reply = await fetch("/api/pair", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code: code.value, name: kind }) })
+      .catch(() => { throw new Problem("No answer from the laptop. Is phone use still on there?", 0); });
+    if (!reply.ok) throw new Problem((await reply.json().catch(() => ({}))).message || "That did not work.", 400);
+    history.replaceState(null, "", "#/");
+    await start();
+  });
+  code.addEventListener("keydown", e => { if (e.key === "Enter") pair(); });
+  show(h("h1", {}, "Pair this phone"),
+    h("p", { class: "lead" }, given ? "The code from the laptop is filled in. Press the button once." : "On the laptop, open Bellproof, press Phone, and type the 6 numbers you see there."),
+    h("label", { for: "code" }, "One-time code"), code,
+    h("button", { type: "button", class: "btn main", onclick: pair }, "Pair this phone"));
 }
 
 // ---- pages --------------------------------------------------------------------
@@ -110,6 +132,7 @@ const PAGES = [
   [/^#\/$/, writePage],
   [/^#\/draft\/(\d+)$/, draftPage],
   [/^#\/exam$/, examPage],
+  ...(ON_LAPTOP ? [[/^#\/phone$/, phonePage]] : []),
 ];
 
 async function go() {
@@ -459,9 +482,78 @@ async function examPage(here) {
   draw();
 }
 
+// ---- use it on your phone ------------------------------------------------------------------
+
+function qrPicture(rows) {
+  const side = rows.length + 8, canvas = h("canvas", { class: "qr", role: "img", "aria-label": "QR code to pair your phone" });
+  canvas.width = canvas.height = side * 8;
+  const pen = canvas.getContext("2d");
+  pen.fillStyle = "#fff";
+  pen.fillRect(0, 0, canvas.width, canvas.height);
+  pen.fillStyle = "#000";
+  rows.forEach((row, y) => [...row].forEach((dot, x) => { if (dot === "1") pen.fillRect((x + 4) * 8, (y + 4) * 8, 8, 8); }));
+  return canvas;
+}
+
+async function phonePage(here) {
+  let now = await api("/api/phone"), clock;
+  const change = (what, body = {}) => async () => { now = await api(`/api/phone/${what}`, body); draw(); };
+  const place = { home: ["At home, on this Wi-Fi", "Your phone must be on the same Wi-Fi."],
+    tailscale: ["Anywhere, through Tailscale", "Needs the free Tailscale app on your phone, signed in like this laptop. It is private and encrypted."] };
+
+  const draw = () => {
+    if (!here()) return;
+    clock = h("span", {});
+    show(h("h1", {}, "Use it on your phone"),
+      h("p", { class: "lead" }, "The laptop does the work, so it must stay on, awake, and with Bellproof open."),
+      now.on ? [
+        now.code ? h("div", { class: "note pairing" }, qrPicture(now.qr), h("div", {},
+          h("h2", {}, "Scan this with your phone's camera"),
+          h("p", {}, "Or open this address on the phone and type the code:"),
+          h("p", { class: "address" }, now.url), h("p", { class: "bigcode" }, now.code), clock))
+          : h("div", { class: "note" }, h("p", {}, "The code is used or too old. A paired phone stays paired."), button("New code", change("code"), "main")),
+        h("div", { class: "note go" }, h("p", {}, `Phone use is on at ${now.url}`), button("Turn off", change("off"))),
+      ] : [
+        h("p", {}, "Phone use is off. Nobody else can reach this app now."),
+        now.places.length ? h("div", { class: "places-row" }, now.places.map(p => h("div", { class: "note" },
+          h("h2", {}, place[p.kind][0]), h("p", {}, place[p.kind][1]), button("Turn on", change("on", { address: p.address }), "main"))))
+          : h("div", { class: "note stop" }, h("p", {}, "This laptop is not on a network now. Join your Wi-Fi, then reload this page.")),
+      ],
+      now.phones.length ? [h("h2", {}, "Paired phones"), h("ul", { class: "list phones" }, now.phones.map(p => h("li", { class: "row spread" },
+        h("span", {}, `${p.name}, paired ${p.added}`), button("Forget", change("forget", { id: p.id }), "small bad"))))] : null,
+      h("div", { class: "note help" },
+        h("h2", {}, "If Windows asks something"),
+        h("ul", {}, h("li", {}, "Windows may ask if Python may use the network. That is this app."),
+          h("li", {}, "At home: allow it for the kind of network your home Wi-Fi is set to (Private is the safer setting)."),
+          h("li", {}, "If the page does not open on the phone, that question was probably answered with Cancel.")),
+        h("h2", {}, "Put it on your home screen"),
+        h("ul", {}, h("li", {}, "Android, Chrome: menu ⋮, then Add to home screen."),
+          h("li", {}, "iPhone, Safari: Share button, then Add to Home Screen. If the icon asks for a code, press New code here.")),
+        h("h2", {}, "Stay safe"),
+        h("ul", {}, h("li", {}, "Only turn this on at home. On the Wi-Fi way, the page is not encrypted, so others on the same Wi-Fi could listen in."),
+          h("li", {}, "Never open a port for it on your router."))));
+  };
+
+  draw();
+  while (here()) {
+    await sleep(1000);
+    if (!here() || !now.on) continue;
+    now.seconds -= 1;
+    if (now.code) clock.textContent = `This code works once, for ${Math.max(0, Math.floor(now.seconds / 60))}:${String(Math.max(0, now.seconds % 60)).padStart(2, "0")} more.`;
+    if (now.seconds % 3 === 0 || (now.code && now.seconds <= 0)) {
+      const next = await api("/api/phone").catch(() => null);
+      if (!next || !here()) continue;
+      const changed = next.code !== now.code || next.phones.length !== now.phones.length || next.on !== now.on;
+      if (next.phones.length > now.phones.length) toast("Your phone is paired.");
+      now = next;
+      if (changed) draw();
+    }
+  }
+}
+
 // ---- start -----------------------------------------------------------------------------------
 
-(async () => {
+async function start() {
   try {
     me = await api("/api/me");
     pageToken = me.token;
@@ -469,6 +561,8 @@ async function examPage(here) {
     if (error.status !== 401) show(h("div", { class: "note stop" }, h("p", {}, error.message), button("Try again", () => location.reload())));
     return;
   }
-  window.addEventListener("hashchange", go);
   go();
-})();
+}
+
+window.addEventListener("hashchange", () => (me ? go() : start()));
+start();

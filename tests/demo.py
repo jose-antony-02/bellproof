@@ -57,9 +57,9 @@ def pretend_repos(name):
             {"name": f"{name}/someone-elses-code", "about": "", "fork": True, "language": ""}]
 
 
-def make_app(folder, delay=0.6, exam_dir=None):
+def make_app(folder, delay=0.6, exam_dir=None, toy=None):
     folder = Path(folder)
-    toy = make_repo(folder / "toy")
+    toy = toy or make_repo(folder / "toy")
     return App(folder / "data", exam_dir or folder / "exam", make_backend=lambda name, model=None: PretendAI(delay),
                fetch=lambda repo, root=None, update=False: toy, list_repos=pretend_repos)
 
@@ -73,6 +73,8 @@ def main():
     app = make_app(folder)
     doors = Doors(app.store)
     server = Server(app, doors, ("127.0.0.1", port))
+    # A second address of this same computer plays the phone, so nothing goes on the real network.
+    server.phone._find = lambda: [{"address": "127.0.0.2", "kind": "home"}, {"address": "127.0.0.3", "kind": "tailscale"}]
     print(f"{server.url}/open?t={doors.ticket()}", flush=True)
     server.serve_forever()
 

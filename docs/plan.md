@@ -17,7 +17,7 @@ Think of a strict friend who reads your post before you send it.
 |---|---|
 | 1. Checker and its exam (**built**) | A score showing how often a false claim slips through |
 | 2. Screen (**built**) | Lights, evidence, Approve, Edit, Reject, Copy |
-| 3. Phone | The same page on your phone, at home |
+| 3. Phone (**built**) | The same page on your phone, at home |
 | 4. Drafting | Post ideas and drafts from your repos |
 | 5. Posting | The post goes to LinkedIn |
 | 6. Profile help | Suggestions for your headline, About and skills, which you paste yourself |

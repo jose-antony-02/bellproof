@@ -1,7 +1,12 @@
+import threading
+
 import pytest
 
 from bellproof.evidence import RepoIndex
+from bellproof.server import Doors, Server
 
+from .browser import Browser
+from .demo import make_app
 from .fakes import make_repo
 
 
@@ -14,3 +19,24 @@ def toy(tmp_path_factory):
 @pytest.fixture
 def index(toy):
     return RepoIndex.from_folders({"someone/toy": toy})
+
+
+@pytest.fixture
+def server(tmp_path, toy):
+    """The real web server on a free port, with a pretend AI behind it."""
+    app = make_app(tmp_path, delay=0, toy=toy)
+    made = Server(app, Doors(app.store), ("127.0.0.1", 0))
+    made.phone._find = lambda: [{"address": "127.0.0.2", "kind": "home"}]
+    threading.Thread(target=made.serve_forever, daemon=True).start()
+    yield made
+    made.phone.off()
+    made.shutdown()
+    made.server_close()
+    app.close()
+
+
+@pytest.fixture
+def laptop(server):
+    browser = Browser(server)
+    assert browser.open(server.doors.ticket()) == 303
+    return browser

@@ -1,8 +1,10 @@
 """The small web server behind the page. Standard library only.
 
 Who may talk to it:
-- It listens on this computer only (127.0.0.1).
-- Every request needs a session cookie. The laptop gets one from the start command.
+- It listens on this computer only (127.0.0.1). Your phone gets a second door (phone.py)
+  only while you keep that switched on.
+- Every request needs a session cookie. The laptop gets one from the start command,
+  a phone gets one by typing a one-time code.
 - The Host header must be our own address, so another site cannot point its name at us.
 - Every change needs our Origin and a token only our own page can read (stops other sites).
 """
@@ -19,16 +21,18 @@ import traceback
 from http.cookies import CookieError, SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from socketserver import TCPServer
 from urllib.parse import parse_qsl, unquote, urlsplit
 
 from .jobs import Busy
+from .phone import PhoneDoor, is_private
 from .store import Refused
 
 PORT = 8750
 WEB = Path(__file__).parent / "web"
 COOKIE = "bellproof"
 MAX_BODY = 200_000
-SESSION_DAYS = 90
+SESSION_DAYS = {"laptop": 90, "phone": 30}
 TICKET_SECONDS = 120
 
 STATIC = {
@@ -36,6 +40,10 @@ STATIC = {
     "/app.css": ("app.css", "text/css; charset=utf-8"),
     "/app.js": ("app.js", "text/javascript; charset=utf-8"),
     "/logo.svg": ("logo.svg", "image/svg+xml"),
+    "/app.webmanifest": ("app.webmanifest", "application/manifest+json"),
+    "/icon-180.png": ("icon-180.png", "image/png"),
+    "/icon-192.png": ("icon-192.png", "image/png"),
+    "/icon-512.png": ("icon-512.png", "image/png"),
 }
 
 SAFE_HEADERS = {
@@ -83,20 +91,44 @@ class Doors:
         self.store.run("DELETE FROM devices WHERE expires < ?", (time.time(),))
         self.store.run("INSERT INTO devices VALUES (?, ?, ?, ?, ?)",
                        (digest(token), role, name, time.strftime("%Y-%m-%d"),
-                        time.time() + SESSION_DAYS * 86400))
+                        time.time() + SESSION_DAYS[role] * 86400))
         return token
 
-    def who(self, token):
+    def who(self, token, role):
+        """A phone's key does not open the laptop's door, or the other way round."""
         if not token:
             return None
-        found = self.store.rows("SELECT * FROM devices WHERE token_hash = ? AND expires > ?",
-                                (digest(token), time.time()))
+        found = self.store.rows("SELECT * FROM devices WHERE token_hash = ? AND role = ? AND expires > ?",
+                                (digest(token), role, time.time()))
         return found[0] if found else None
+
+    def phones(self):
+        return self.store.rows("SELECT rowid AS id, name, added FROM devices "
+                               "WHERE role = 'phone' AND expires > ? ORDER BY rowid", (time.time(),))
+
+    def forget(self, number):
+        self.store.run("DELETE FROM devices WHERE role = 'phone' AND rowid = ?", (number,))
 
 
 def page_token(token):
     """Proves a change came from our own page. Other sites cannot read it."""
     return hmac.new(token.encode(), b"bellproof page", hashlib.sha256).hexdigest()
+
+
+LAPTOP_ONLY = ("/api/phone",)
+
+
+def phone_routes(phone, doors):
+    def then(*work):
+        return phone.view()
+
+    return [
+        ("GET", r"/api/phone", lambda r: phone.view()),
+        ("POST", r"/api/phone/on", lambda r: then(phone.on(str(r.body.get("address", ""))))),
+        ("POST", r"/api/phone/off", lambda r: then(phone.off())),
+        ("POST", r"/api/phone/code", lambda r: then(phone.new_code())),
+        ("POST", r"/api/phone/forget", lambda r: then(doors.forget(r.body.get("id")))),
+    ]
 
 
 def routes(app):
@@ -159,11 +191,16 @@ class Handler(BaseHTTPRequestHandler):
 
     def cookie_header(self, token):
         return ("Set-Cookie", f"{COOKIE}={token}; HttpOnly; SameSite=Strict; Path=/; "
-                              f"Max-Age={SESSION_DAYS * 86400}")
+                              f"Max-Age={SESSION_DAYS[self.server.kind] * 86400}")
 
     # ---- the guards ----
 
     def guard_host(self):
+        if self.server.closed:
+            self.close_connection = True
+            raise Denied(503, "Phone use is switched off on the laptop.")
+        if not is_private(self.client_address[0]):
+            raise Denied(403, "Bellproof does not answer the open internet.")
         if self.headers.get("Host", "") not in self.server.hosts:
             raise Denied(421, "Wrong address.")
 
@@ -180,7 +217,7 @@ class Handler(BaseHTTPRequestHandler):
         except CookieError:
             cookie = None
         self.token = cookie.value if cookie else ""
-        self.device = self.server.doors.who(self.token)
+        self.device = self.server.doors.who(self.token, self.server.kind)
         if not self.device:
             raise Denied(401, "This browser is not connected to Bellproof.")
 
@@ -192,11 +229,10 @@ class Handler(BaseHTTPRequestHandler):
     def read_body(self):
         length = self.headers.get("Content-Length", "")
         if self.headers.get("Transfer-Encoding") or not length.isdigit():
-            self.close_connection = True
             raise Denied(411, "Bad request.")
         if int(length) > MAX_BODY:
-            self.close_connection = True
             raise Denied(413, "That is too big.")
+        self.body_read = True
         return self.rfile.read(int(length))
 
     def read_json(self):
@@ -222,6 +258,7 @@ class Handler(BaseHTTPRequestHandler):
         self.answer("POST")
 
     def answer(self, method):
+        self.body_read = False
         try:
             self.handle_request(method)
         except Denied as error:
@@ -239,8 +276,13 @@ class Handler(BaseHTTPRequestHandler):
             self.fail(500, "Something broke in Bellproof. The black window on the laptop shows the details.")
 
     def fail(self, status, message):
-        if self.command == "POST":
-            self.close_connection = True  # part of the body may still be unread
+        if self.command == "POST" and not self.body_read:
+            # Hanging up on a half-sent body would lose our answer, so read a bit more first.
+            self.close_connection = True
+            length = self.headers.get("Content-Length", "")
+            left = min(int(length), 5 * MAX_BODY) if length.isdigit() else 0
+            while left > 0 and (part := self.rfile.read(min(left, 65536))):
+                left -= len(part)
         self.send(status, {"message": str(message)})
 
     def handle_request(self, method):
@@ -258,7 +300,13 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(303, b"", extra=[("Location", "/"), self.cookie_header(token)])
         if method == "POST":
             self.guard_change()
+        if method == "POST" and path == "/api/pair" and self.server.kind == "phone":
+            body = self.read_json()
+            token = self.server.phone.pair(body.get("code", ""), body.get("name", ""))
+            return self.send(200, {}, extra=[self.cookie_header(token)])
         self.guard_session()
+        if self.server.kind != "laptop" and path.startswith(LAPTOP_ONLY):
+            raise Denied(403, "Do this on the laptop.")
         if method == "POST":
             self.guard_page_token()
             self.body = self.read_json()
@@ -273,19 +321,26 @@ class Server(ThreadingHTTPServer):
     daemon_threads = True
     # On Windows "reuse" would let a second program share our address and listen in.
     allow_reuse_address = sys.platform != "win32"
-    kind = "laptop"
+    closed = False
 
-    def __init__(self, app, doors, address=("127.0.0.1", PORT)):
-        self.doors, self.routes = doors, routes(app)
+    def __init__(self, app, doors, address=("127.0.0.1", PORT), phone=None):
+        """The laptop's door makes the phone's door; `phone` is only given to that second one."""
+        self.app, self.doors, self.kind = app, doors, "phone" if phone else "laptop"
+        self.phone = phone or PhoneDoor(doors, self.open_for_phone)
+        self.routes = routes(app) + phone_routes(self.phone, doors)
         super().__init__(address, Handler)
         port = self.server_address[1]
         self.url = f"http://{address[0]}:{port}"
         self.hosts = {f"{address[0]}:{port}"}
 
+    def open_for_phone(self, address):
+        return Server(self.app, self.doors, (address, self.server_address[1]), phone=self.phone)
+
     def server_bind(self):
         if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
             self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
-        super().server_bind()
+        TCPServer.server_bind(self)  # skips a name lookup that can take seconds
+        self.server_name, self.server_port = self.server_address[:2]
 
     def handle_error(self, request, client_address):
         if not isinstance(sys.exc_info()[1], (ConnectionError, TimeoutError)):
