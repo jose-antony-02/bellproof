@@ -21,7 +21,7 @@ HELP = """
 """
 
 
-def search(folder, word, limit=30):
+def find(folder, word):
     """Plain text search in file order, so it does not steer you like a ranking would."""
     wanted = word.lower()
     hits = []
@@ -29,9 +29,15 @@ def search(folder, word, limit=30):
         text = read_text(folder / path)
         for number, line in enumerate((text or "").splitlines(), 1):
             if wanted in line.lower():
-                hits.append(f"  {path}:{number}: {line.strip()[:110]}")
-    hits += [f"  {c.ref}: {c.text[:110]}" for c in commit_sources(folder)
+                hits.append({"place": path, "line": number, "text": line.strip()[:110]})
+    hits += [{"place": c.ref, "line": 0, "text": c.text[:110]} for c in commit_sources(folder)
              if wanted in c.text.lower()]
+    return hits
+
+
+def search(folder, word, limit=30):
+    hits = [f"  {h['place']}{':' + str(h['line']) if h['line'] else ''}: {h['text']}"
+            for h in find(folder, word)]
     if len(hits) > limit:
         hits = hits[:limit] + [f"  ... {len(hits) - limit} more. Try a longer word."]
     return "\n".join(hits) or "  nothing found"
@@ -64,6 +70,13 @@ def ask_evidence(folder, ask, say):
         if said.startswith("commit ") and any(said.split()[1].startswith(c) for c in commits):
             return said
         say("  not in this repo. Type f to see names next time, or press Enter to skip.")
+
+
+def save_answer(answers_file, claim, answer, evidence=""):
+    exam.add_line(answers_file, {
+        "id": claim["id"], "fingerprint": exam.fingerprint(claim["claim"]),
+        "answer": answer, "evidence": evidence, "marked_at": exam.now(),
+    })
 
 
 def mark(claims, folders, answers_file, ask=input, say=print, open_url=webbrowser.open):
@@ -102,10 +115,7 @@ def mark(claims, folders, answers_file, ask=input, say=print, open_url=webbrowse
             evidence = ""
             if answer in ("backed", "too_strong", "contradicted"):
                 evidence = ask_evidence(folder, ask, say)
-            exam.add_line(answers_file, {
-                "id": claim["id"], "fingerprint": exam.fingerprint(claim["claim"]),
-                "answer": answer, "evidence": evidence, "marked_at": exam.now(),
-            })
+            save_answer(answers_file, claim, answer, evidence)
             position += 1
         else:
             say("  I did not get that. Type h for help.")
