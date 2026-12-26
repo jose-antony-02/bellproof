@@ -59,6 +59,11 @@ def numbers(text):
     return found
 
 
+def without_dates(text):
+    """Commit dates are full of numbers that back nothing."""
+    return re.sub(r"\b\d{4}-\d\d-\d\d\b", "", text)
+
+
 def names(claim):
     """Words in the claim that look like names of things."""
     found = set()

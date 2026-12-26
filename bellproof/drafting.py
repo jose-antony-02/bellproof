@@ -91,7 +91,7 @@ def suggest(folders, used, backend):
 
 def invented_numbers(post, idea, sources):
     known = "\n".join([idea] + [f"{s.ref}\n{s.text}" for s in sources])
-    return facts.missing_numbers(BLANK.sub("", post), known)
+    return facts.missing_numbers(BLANK.sub("", post), facts.without_dates(known))
 
 
 def write(idea, index, backend, voice=()):
