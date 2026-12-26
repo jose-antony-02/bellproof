@@ -20,9 +20,21 @@ SPLIT_SCHEMA = {
 }
 
 
+def spans(text):
+    """Where each sentence starts and ends, so one can be swapped in place."""
+    found, start = [], 0
+    cuts = [(m.start(), m.end()) for m in re.finditer(r"(?<=[.!?])\s+|\n+", text)]
+    for cut_start, cut_end in cuts + [(len(text), len(text))]:
+        part = text[start:cut_start]
+        if re.search(r"\w", part):
+            left = len(part) - len(part.lstrip(" -•\t\r"))
+            found.append((start + left, start + len(part.rstrip(" -•\t\r"))))
+        start = cut_end
+    return found
+
+
 def sentences(text):
-    parts = re.split(r"(?<=[.!?])\s+|\n+", text)
-    return [p.strip(" -•\t") for p in parts if re.search(r"[A-Za-z0-9]", p)]
+    return [text[start:end] for start, end in spans(text)]
 
 
 def covered(sentence, claims):
