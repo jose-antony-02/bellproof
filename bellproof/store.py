@@ -12,7 +12,7 @@ HELD, APPROVED, REJECTED, POSTING, UNSURE, POSTED = "held", "approved", "rejecte
 
 TABLES = """
 CREATE TABLE IF NOT EXISTS drafts (
-    id INTEGER PRIMARY KEY, kind TEXT NOT NULL DEFAULT 'post', title TEXT NOT NULL DEFAULT '',
+    id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL DEFAULT 'post', title TEXT NOT NULL DEFAULT '',
     text TEXT NOT NULL, repos TEXT NOT NULL, state TEXT NOT NULL DEFAULT 'held',
     checked TEXT, checked_hash TEXT, approved_hash TEXT,
     created TEXT NOT NULL, updated TEXT NOT NULL, posted_at TEXT, post_ref TEXT);
