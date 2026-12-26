@@ -31,6 +31,19 @@ class PretendAI:
                             ("MISSING", backends.ClaudeMissing("not found")), ("SIGNIN", backends.NotSignedIn("no login"))):
             if word in prompt:
                 raise error
+        if "ideas" in schema["properties"]:
+            repo = re.search(r'<repo name="([^"]+)"', prompt).group(1)
+            return {"ideas": [
+                {"title": "Why my notes app stops at a limit", "angle": "A small limit keeps a small tool small.",
+                 "repo": repo, "quote": "Add note saving with a limit"},
+                {"title": "One table was enough", "angle": "SQLite can hold a whole tiny tool.",
+                 "repo": repo, "quote": "A tiny tool that stores notes in SQLite."},
+                {"title": "A made-up idea", "angle": "It rests on nothing.", "repo": repo, "quote": "this line is not there"},
+                {"title": "Testing the save button first", "angle": "The first test guards the first promise.",
+                 "repo": repo, "quote": "Add note saving"}]}
+        if "post" in schema["properties"]:
+            return {"post": "My tiny tool stores notes in SQLite.\n\n[your words: why you made it]\n\n"
+                            "It fully keeps notes with a limit in the app. I love small tools."}
         if "claims" in schema["properties"]:
             return {"claims": claims.sentences(re.search(r"<post>\n(.*)\n</post>", prompt, re.S).group(1))}
         return self.judge(prompt)

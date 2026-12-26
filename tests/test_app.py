@@ -9,13 +9,6 @@ from .demo import make_app
 GOOD = "It stores notes in SQLite. I enjoyed this."
 
 
-@pytest.fixture
-def app(tmp_path, toy):
-    made = make_app(tmp_path, delay=0, toy=toy)
-    yield made
-    made.close()
-
-
 def checked(app, text):
     draft = app.new_draft(text, ["someone/toy"])
     app.check(draft["id"])

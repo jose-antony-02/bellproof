@@ -4,7 +4,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import backends, claims, exam, github, marking, review
+from . import backends, claims, drafting, exam, github, marking, review
 from .checker import Checker
 from .evidence import (RepoIndex, commit_sources, fetch_repo, head_of, parse_repo,
                        read_text, tracked_files)
@@ -86,10 +86,30 @@ class App:
         file = self.data / "confirmed.txt"
         return [l for l in file.read_text(encoding="utf-8").splitlines() if l.strip()] if file.exists() else []
 
-    def check_against(self, text, repos, progress):
+    def check_against(self, text, repos, progress, ai_text=""):
+        self.refuse_private_words(text)  # before anything is sent to the AI
         index, versions = self.look_at(repos, progress)
         checker = Checker(index, self.brain(), repos, self.confirmed())
-        return review.check_text(text, checker, versions, progress)
+        return review.doubt_ai_opinions(review.check_text(text, checker, versions, progress), text, ai_text)
+
+    # ---- private words ----
+
+    def blocked_words(self):
+        file = self.data / "blocked.txt"
+        return [l.strip() for l in file.read_text(encoding="utf-8").splitlines() if l.strip()] if file.exists() else []
+
+    def set_blocked_words(self, words):
+        lines = list(dict.fromkeys(" ".join(l.split()) for l in str(words).splitlines() if l.strip()))
+        short = [l for l in lines if len("".join(c for c in l if c.isalnum())) < 2]
+        if short:
+            raise ValueError("Each private word needs at least 2 letters.")
+        (self.data / "blocked.txt").write_bytes("\n".join(lines).encode())
+        return {"words": lines}
+
+    def refuse_private_words(self, text):
+        hits = drafting.blocked_in(text, self.blocked_words())
+        if hits:
+            raise ValueError(f"This text has a private word in it: {', '.join(hits)}. Take it out first.")
 
     # ---- settings ----
 
@@ -133,7 +153,7 @@ class App:
         return {
             "id": draft["id"], "kind": draft["kind"], "title": draft["title"], "text": draft["text"],
             "hash": draft["hash"], "repos": draft["repos"], "state": draft["state"],
-            "updated": draft["updated"], "posted_at": draft["posted_at"], "post_ref": draft["post_ref"],
+            "ai": bool(draft["ai_text"]), "updated": draft["updated"], "posted_at": draft["posted_at"], "post_ref": draft["post_ref"],
             "checked": bool(check), "light": check["light"] if check else "",
             "sentences": [{**s, "text": draft["text"][s["start"]:s["end"]]} for s in sentences],
             "stops": self.stops(draft), "cautions": self.cautions(draft),
@@ -142,6 +162,9 @@ class App:
 
     def stops(self, draft):
         """Plain reasons why this may not be approved yet."""
+        hits = drafting.blocked_in(draft["text"], self.blocked_words())
+        if hits:
+            return [f"It has a private word in it: {', '.join(hits)}."]
         if not draft["check"]:
             return ["It has not been checked yet."]
         reds = sum(s["light"] == review.STOP for s in draft["check"]["sentences"])
@@ -170,13 +193,68 @@ class App:
         if not draft["repos"]:
             raise ValueError("Pick at least one repo to check against.")
 
-        def work(job):
-            check = self.check_against(draft["text"], draft["repos"], job.progress)
-            if not self.store.save_check(draft["id"], draft["text"], draft["repos"], check):
-                raise ValueError("You changed the text while it was being checked. Check it again.")
-
-        self.jobs.start("check", draft["id"], work)
+        self.jobs.start("check", draft["id"], lambda job: self.run_check(draft, job))
         return self.draft_view(number)
+
+    def run_check(self, draft, job):
+        check = self.check_against(draft["text"], draft["repos"], job.progress, draft["ai_text"])
+        if not self.store.save_check(draft["id"], draft["text"], draft["repos"], check):
+            raise ValueError("You changed the text while it was being checked. Check it again.")
+
+    # ---- ideas and first drafts ----
+
+    def ideas_view(self):
+        job = self.jobs.view()
+        return {"ideas": self.store.get("ideas", []), "words": self.blocked_words(),
+                "job": job if job and job["kind"] in ("ideas", "draft") else None}
+
+    def used_topics(self):
+        """Everything already written about, so topics do not come back."""
+        return [d["title"] or d["start"] for d in self.store.drafts()] + self.store.get("ideas_shown", [])
+
+    def suggest(self, repos):
+        repos = self.clean_repos(repos)
+        if not repos:
+            raise ValueError("Pick at least one repo to look for ideas in.")
+        self.store.set("chosen", repos)
+
+        def work(job):
+            folders = {}
+            for number, repo in enumerate(repos):
+                job.progress(f"Getting {repo}", number, len(repos))
+                folders[repo] = self.folder(repo)
+            job.progress("Looking for things worth telling")
+            ideas = drafting.suggest(folders, self.used_topics(), self.brain("sonnet"))
+            if not ideas:
+                raise ValueError("No new idea came up this time. Pick other repos, or type your own.")
+            self.store.set("ideas", ideas)
+            self.store.set("ideas_shown", ([i["title"] for i in ideas] + self.store.get("ideas_shown", []))[:40])
+
+        self.jobs.start("ideas", "ideas", work)
+        return self.ideas_view()
+
+    def write_draft(self, idea, repos, title=""):
+        idea, title = " ".join(str(idea).split()), " ".join(str(title).split())[:120]
+        repos = self.clean_repos(repos)
+        if not 5 <= len(idea) <= 1000:
+            raise ValueError("Describe your idea in a sentence or two.")
+        if not repos:
+            raise ValueError("Pick at least one repo, so there is something to write from.")
+        self.refuse_private_words(idea)
+        self.store.set("chosen", repos)
+
+        def work(job):
+            index, _ = self.look_at(repos, job.progress)
+            job.progress("Writing a first draft")
+            voice = [d["text"] for d in self.store.rows(
+                "SELECT text FROM drafts WHERE kind = 'post' AND state = 'posted' ORDER BY posted_at DESC LIMIT 2")]
+            post = self.clean_text(drafting.write(idea, index, self.brain("sonnet"), voice))
+            number = self.store.add_draft(post, repos, title=title or idea[:120], ai_text=post)
+            job.ref = number  # from here on the page can show the draft
+            self.run_check(self.store.draft(number), job)
+
+        self.jobs.start("draft", "ideas", work)
+        return self.ideas_view()
 
     def use_softer(self, number, start, seen):
         """Swap one sentence for its softer wording. The new text needs a new check."""
@@ -215,6 +293,7 @@ class App:
         return self.draft_view(number)
 
     def mark_posted(self, number):
+        self.refuse_private_words(self.store.draft(whole_number(number))["text"])
         self.store.mark_posted(whole_number(number))
         return self.draft_view(number)
 

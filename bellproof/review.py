@@ -8,14 +8,21 @@ from . import claims as splitting
 from . import facts
 from .checker import (BACKED, CONTRADICTED, NOT_FOUND, OPINION, TOO_STRONG,
                       USER_CONFIRMED)
+from .drafting import BLANK
 from .evidence import tokens
 
 GO, CAUTION, STOP = "go", "caution", "stop"
+UNFILLED = "blank"          # a gap the AI left for your own words
+AI_OPINION = "ai_opinion"   # an opinion the AI wrote, not you
 LIGHTS = {
     BACKED: GO, OPINION: GO, TOO_STRONG: CAUTION, USER_CONFIRMED: CAUTION,
-    NOT_FOUND: STOP, CONTRADICTED: STOP,
+    NOT_FOUND: STOP, CONTRADICTED: STOP, UNFILLED: STOP, AI_OPINION: CAUTION,
 }
 AT_ONCE = 3  # each check starts one `claude` program, so keep this small
+
+
+def plain(sentence):
+    return sentence.lower().strip(" .!?")
 
 
 def worst(lights):
@@ -109,22 +116,40 @@ def check_text(text, checker, versions=None, progress=lambda step, done, total: 
         raise ValueError("There is no sentence to check.")
     parts = [text[start:end] for start, end in spans]
     progress("Cutting your post into single claims", 0, 0)
-    under = link_claims(parts, splitting.split(text, checker.backend))
-    jobs = list(dict.fromkeys(claim for own in under for claim in own))
-    results = {}
+    gaps = [part for part in parts if BLANK.search(part)]
+    full = [part for part in parts if part not in gaps]
+    under = link_claims(full, splitting.split("\n".join(full) if gaps else text, checker.backend)) if full else []
+    linked = iter(under)
+    under = [[part] if part in gaps else next(linked) for part in parts]
+    jobs = list(dict.fromkeys(claim for own in under for claim in own if claim not in gaps))
+    around = {plain(part): " ".join(p for p in parts[max(0, i - 2):i] if p not in gaps) for i, part in enumerate(parts)}
+    results = {gap: {"claim": gap, "verdict": UNFILLED, "light": STOP, "quote": "", "ref": "", "strength": "",
+                     "softer": "", "url": "", "reason": "Only you can write this. Edit it, or remove it."}
+               for gap in gaps}
     progress("Looking for evidence", 0, len(jobs))
     pool = ThreadPoolExecutor(AT_ONCE)
     try:
-        waiting = {pool.submit(checker.check, claim): claim for claim in jobs}
+        waiting = {pool.submit(checker.check, claim, around.get(plain(claim), "")): claim for claim in jobs}
         for done in as_completed(waiting):
             results[waiting[done]] = describe(done.result(), checker.index, versions or {})
-            progress("Looking for evidence", len(results), len(jobs))
+            progress("Looking for evidence", len(results) - len(set(gaps)), len(jobs))
     finally:
         pool.shutdown(wait=True, cancel_futures=True)  # answers we already have are saved
     return finish([
         {"start": start, "end": end, "claims": [results[c] for c in own]}
         for (start, end), own in zip(spans, under)
     ])
+
+
+def doubt_ai_opinions(check, text, ai_text):
+    """An opinion that the AI wrote is not yours until you say so."""
+    for sentence in check["sentences"]:
+        if text[sentence["start"]:sentence["end"]] in ai_text:
+            for item in sentence["claims"]:
+                if item["verdict"] == OPINION:
+                    item.update(verdict=AI_OPINION, light=CAUTION,
+                                reason="The AI wrote this opinion. Keep it only if you really think so.")
+    return finish(check["sentences"])
 
 
 def confirm(check, claim):

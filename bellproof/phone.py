@@ -72,7 +72,7 @@ class PhoneDoor:
                 self._server = self._open(address)
             except OSError as error:
                 raise RuntimeError(f"Windows did not allow opening {address} ({error.strerror}).") from error
-            threading.Thread(target=self._server.serve_forever, daemon=True).start()
+            threading.Thread(target=self._server.serve_forever, args=(0.1,), daemon=True).start()
             self.new_code()
 
     def off(self):
