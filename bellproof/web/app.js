@@ -5,7 +5,7 @@ const view = document.getElementById("view");
 let pageToken = "", me = null, visit = 0;
 
 const ON_LAPTOP = location.hostname === "127.0.0.1";
-const TABS = [["#/", "Write"], ["#/exam", "Exam"], ...(ON_LAPTOP ? [["#/phone", "Phone"]] : [])];
+const TABS = [["#/ideas", "Ideas"], ["#/", "Write"], ["#/exam", "Exam"], ...(ON_LAPTOP ? [["#/phone", "Phone"]] : [])];
 
 // ---- small helpers ----------------------------------------------------------
 
@@ -130,6 +130,7 @@ function pairPage() {
 
 const PAGES = [
   [/^#\/$/, writePage],
+  [/^#\/ideas$/, ideasPage],
   [/^#\/draft\/(\d+)$/, draftPage],
   [/^#\/exam$/, examPage],
   ...(ON_LAPTOP ? [[/^#\/phone$/, phonePage]] : []),
@@ -224,11 +225,70 @@ async function writePage(here) {
     draftList(drafts));
 }
 
+// ---- ideas ------------------------------------------------------------------------
+
+async function ideasPage(here) {
+  const about = await api("/api/repos");
+  let now = await api("/api/ideas");
+  const picker = repoPicker(about);
+  const own = h("textarea", { id: "idea", class: "short", placeholder: "The day my own test caught me…" });
+  const words = h("textarea", { id: "words", class: "short", placeholder: "One per line: client names, project names", autocapitalize: "none", spellcheck: "false" });
+  words.value = now.words.join("\n");
+  const list = h("div", { class: "stack" }), status = h("div", {});
+
+  const send = async (path, body) => {
+    now = await api(path, body);
+    draw();
+    status.scrollIntoView({ block: "center" });
+  };
+  const write = (idea, title, repos) => send("/api/write", { idea, title, repos });
+
+  const draw = () => {
+    const job = now.job, running = job && job.state === "running";
+    status.replaceChildren(...[
+      running ? board("", job.kind === "ideas" ? "LOOKING" : "WRITING", h("div", {}, `${job.step}…`, h("progress", {})),
+        button("Stop", async () => { await api("/api/job/stop", {}); toast("Stopping after this step."); }, "small")) : null,
+      job && job.state === "failed" ? h("div", { class: `note ${job.error === "limit" ? "caution" : "stop"}` }, h("p", {}, job.message)) : null,
+    ].filter(Boolean));
+    list.replaceChildren(...(running ? [] : now.ideas.map(idea => h("div", { class: "note idea" },
+      h("h2", {}, idea.title), h("p", {}, idea.angle),
+      h("p", { class: "quiet" }, `Rests on this line in ${idea.repo}:`), h("q", {}, idea.quote),
+      button("Write this one", () => write(`${idea.title}. ${idea.angle} ${idea.quote}`, idea.title, [idea.repo]))))));
+  };
+
+  show(h("h1", {}, "What did you really do lately?"), picker.box,
+    button("Suggest 3 ideas", async () => {
+      if (!picker.picked().length) throw new Problem("Pick at least one repo to look in.");
+      await send("/api/ideas", { repos: picker.picked() });
+    }, "main"),
+    status, list,
+    h("label", { for: "idea" }, "Or start from your own idea"), own,
+    button("Write a draft from this", () => write(own.value, "", picker.picked())),
+    h("div", { class: "note" }, h("label", { for: "words" }, "Private words that must never go out"),
+      h("p", { class: "quiet" }, "Kept on the laptop only. A text with one of these is stopped before it reaches the AI or LinkedIn."), words,
+      button("Save private words", async () => {
+        const saved = await api("/api/private-words", { words: words.value });
+        words.value = saved.words.join("\n");
+        toast(saved.words.length ? `Saved. ${saved.words.length} on the list.` : "Saved. The list is empty.");
+      }, "small")));
+  draw();
+  while (here()) {
+    await sleep(900);
+    if (!here() || !now.job || now.job.state !== "running") continue;
+    const next = await api("/api/ideas").catch(() => null);
+    if (!next || !here()) continue;
+    now = next;
+    if (now.job && now.job.kind === "draft" && now.job.ref !== "ideas") { location.hash = `#/draft/${now.job.ref}`; return; }
+    draw();
+  }
+}
+
 // ---- one draft -----------------------------------------------------------------------
 
 const SAYS = {
   backed: "BACKED", opinion: "YOUR OPINION", too_strong: "TOO STRONG",
   user_confirmed: "YOU VOUCH FOR IT", not_found: "NOTHING FOUND", contradicted: "THE WORK SAYS SOMETHING ELSE",
+  blank: "YOUR WORDS GO HERE", ai_opinion: "THE AI'S OPINION, NOT YOURS YET",
 };
 const FROM = {
   test: "from a test", code: "from the code", commit: "from a commit message",
@@ -285,6 +345,7 @@ function stopItem(draft, s, redraw) {
 function headline(draft) {
   const n = light => draft.sentences.filter(s => s.light === light).length;
   const many = (count, one) => `${count} ${one}${count === 1 ? "" : "s"}`;
+  if (draft.stops.length && !/^It has not|on red/.test(draft.stops[0])) return ["stop", "STOP", `${draft.stops[0]} Press Edit and take it out.`];
   if (!draft.checked) return ["", "NOT CHECKED YET", "Press Check it. Nothing can be approved before that."];
   if (draft.light === "stop") return ["stop", "STOP", `${many(n("stop"), "sentence")} on red. Change it, remove it, or vouch for it.`];
   if (draft.light === "caution") return ["caution", "CAUTION", `${many(n("caution"), "sentence")} on amber. You decide.`];
@@ -311,6 +372,7 @@ async function draftPage(here, number) {
     show(
       h("a", { href: "#/" }, "← All posts"),
       draft.title ? h("h1", {}, draft.title) : null,
+      draft.ai && !done ? h("p", { class: "lead" }, "The AI wrote the first draft. Make it sound like you before you say yes.") : null,
       top,
       failed ? h("div", { class: `note ${failed.error === "limit" ? "caution" : "stop"}` },
         h("p", {}, failed.message), failed.detail && failed.detail !== failed.message ? h("p", { class: "quiet" }, failed.detail) : null) : null,

@@ -63,6 +63,14 @@ def test_you_can_vouch_only_where_nothing_was_found():
         review.confirm(check, "b")
 
 
+def test_a_whole_sentence_is_checked_with_what_came_before(index):
+    fake = FakeBackend({"claims": ["It keeps at most 40 notes"]}, verdict("not_found"))
+    review.check_text("It keeps at most 40 notes. There is a cost.", Checker(index, fake))
+    alone, with_more = sorted(fake.prompts[1:], key=lambda p: "<around>" in p)
+    assert "<around>" not in alone
+    assert "<around>It keeps at most 40 notes.</around>" in with_more and "never evidence" in with_more
+
+
 def test_receipt_points_at_the_exact_line(index):
     fake = FakeBackend({"claims": ["It keeps at most 40 notes"]}, verdict("backed", "MAX_NOTES = 40"))
     check = review.check_text("It keeps at most 40 notes.", Checker(index, fake, ["someone/toy"]), {"someone/toy": "abc"})

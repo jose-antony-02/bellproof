@@ -27,7 +27,7 @@ def server(tmp_path, toy):
     app = make_app(tmp_path, delay=0, toy=toy)
     made = Server(app, Doors(app.store), ("127.0.0.1", 0))
     made.phone._find = lambda: [{"address": "127.0.0.2", "kind": "home"}]
-    threading.Thread(target=made.serve_forever, daemon=True).start()
+    threading.Thread(target=made.serve_forever, args=(0.02,), daemon=True).start()
     yield made
     made.phone.off()
     made.shutdown()
@@ -40,3 +40,10 @@ def laptop(server):
     browser = Browser(server)
     assert browser.open(server.doors.ticket()) == 303
     return browser
+
+
+@pytest.fixture
+def app(tmp_path, toy):
+    made = make_app(tmp_path, delay=0, toy=toy)
+    yield made
+    made.close()

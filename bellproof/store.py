@@ -43,6 +43,8 @@ class Store:
         self._db.row_factory = sqlite3.Row
         with self._lock, self._db:
             self._db.executescript(TABLES)
+            if "ai_text" not in [row["name"] for row in self._db.execute("PRAGMA table_info(drafts)")]:
+                self._db.execute("ALTER TABLE drafts ADD COLUMN ai_text TEXT NOT NULL DEFAULT ''")
 
     def close(self):
         self._db.close()
@@ -67,11 +69,11 @@ class Store:
 
     # ---- drafts ----
 
-    def add_draft(self, text, repos, kind="post", title=""):
+    def add_draft(self, text, repos, kind="post", title="", ai_text=""):
         with self._lock, self._db:
             return self._db.execute(
-                "INSERT INTO drafts (kind, title, text, repos, created, updated) VALUES (?, ?, ?, ?, ?, ?)",
-                (kind, title, text, json.dumps(repos), now(), now())).lastrowid
+                "INSERT INTO drafts (kind, title, text, repos, created, updated, ai_text) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (kind, title, text, json.dumps(repos), now(), now(), ai_text)).lastrowid
 
     def draft(self, number):
         found = self.rows("SELECT * FROM drafts WHERE id = ?", (number,))

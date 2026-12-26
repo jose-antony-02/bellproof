@@ -37,7 +37,17 @@ Not on Windows? Run this in the project folder:
 python -m bellproof
 ```
 
-## Use it
+## Get a first draft
+
+1. Open **Ideas**, tick your public repos, and press **Suggest 3 ideas**. Each idea shows the real line it rests on. Or type your own idea.
+2. Press **Write this one**. The draft is checked straight away.
+3. Fill the `[your words: ...]` gaps. The AI leaves them where only you know the answer. A post with a gap cannot be approved.
+
+- The AI may not invent numbers, feelings or experiences. If an opinion of its own slips in, it turns amber until you make it yours.
+- Topics you already used or already saw do not come back (a simple word comparison, so it can miss some).
+- **Private words:** list client or project names on that page. Plain code stops any text that has one, before it goes to the AI or out.
+
+## Check a post
 
 1. Paste your post and tick the public repos to look in.
 2. Press **Check it**. Every sentence gets a light:
