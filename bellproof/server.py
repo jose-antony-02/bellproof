@@ -356,6 +356,7 @@ class Handler(BaseHTTPRequestHandler):
 
 class Server(ThreadingHTTPServer):
     daemon_threads = True
+    request_queue_size = 64  # the page asks for several files at once; with the usual 5, some were refused
     # On Windows "reuse" would let a second program share our address and listen in.
     allow_reuse_address = sys.platform != "win32"
     closed = False
