@@ -11,10 +11,11 @@ import tempfile
 import time
 from pathlib import Path
 
-from bellproof import backends, claims
+from bellproof import backends, claims, feeds
 from bellproof.app import App
 from bellproof.evidence import tokens
 from bellproof.server import Doors, Server
+from bellproof.upwork import NotConnected
 
 from .fake_linkedin import Fake
 from .fakes import make_repo, verdict
@@ -42,6 +43,26 @@ class PretendAI:
                 {"title": "A made-up idea", "angle": "It rests on nothing.", "repo": repo, "quote": "this line is not there"},
                 {"title": "Testing the save button first", "angle": "The first test guards the first promise.",
                  "repo": repo, "quote": "Add note saving"}]}
+        if "do" in schema["properties"]:
+            said = re.search(r"<message>\n(.*)\n</message>", prompt, re.S).group(1)
+            for word, do, say in (("budget", "answer_job", "I will compare this job with your work."),
+                                  ("find", "find_jobs", "I will look for jobs that fit your rules."),
+                                  ("post", "write_post", "I will write a post about that."),
+                                  ("new", "status", "I will show you what is new.")):
+                if word in said.lower():
+                    return {"do": do, "topic": said[:80] if do == "write_post" else "", "say": say, "words": [], "repos": []}
+            return {"do": "unclear", "topic": "", "say": "I can write posts, answer jobs and help with your profile.", "words": [], "repos": []}
+        if "needs" in schema["properties"]:
+            return {"title": "Small notes tool in SQLite", "client": "Mia's Bakery", "pay": "$300",
+                    "needs": ["Store notes in SQLite", "Limit how many notes are kept", "Build an iPhone app"]}
+        if "answers" in schema["properties"]:
+            quotes = ["A tiny tool that stores notes in SQLite.", "Add note saving with a limit", ""]
+            return {"answers": [{"id": n, "quote": quotes[int(n) - 1] if int(n) <= 3 else "", "shows": "all" if int(n) < 3 else "nothing",
+                                 "why": "Your notes tool does this." if int(n) < 3 else "Nothing here is about iPhone."}
+                                for n in re.findall(r'<need id="(\d+)"', prompt)]}
+        if list(schema["properties"]) == ["text"]:
+            return {"text": "You need notes that stay safe. My tiny tool stores notes in SQLite.\n\n[your words: your price]\n\n"
+                            "How many notes do you save per day?"}
         if "headline" in schema["properties"]:
             return {"headline": "Data analyst who builds small tools in Python and SQLite",
                     "about": "I built a tiny tool that stores notes in SQLite.\n\n[your words: what you like about this work]",
@@ -76,12 +97,38 @@ def pretend_repos(name):
             {"name": f"{name}/someone-elses-code", "about": "", "fork": True, "language": ""}]
 
 
+def pretend_jobs(name):
+    if name == "Hacker News":
+        raise RuntimeError("Hacker News did not answer.")
+    return [feeds.job(name, f"https://jobs.example/{name.replace(' ', '')}/1", f"Python helper for a small shop ({name})", "Corner Shop",
+                      "<p>We need a freelancer who knows Python and SQL.</p>", "$25 an hour", "Worldwide", True),
+            feeds.job(name, f"https://jobs.example/{name.replace(' ', '')}/2", "Full-time Python lead", "Big Corp", "Python all day.", "", "USA")]
+
+
+class PretendUpwork:
+    """Connected after you ask twice, like someone who first forgets the steps."""
+
+    def __init__(self):
+        self.asked = 0
+
+    def news(self):
+        self.asked += 1
+        if self.asked == 1:
+            raise NotConnected("no")
+        return [{"client": "Mia", "said": "Can you start on Monday?", "when": "today"}]
+
+    def find(self, rules):
+        return [{"source": "Upwork", "url": "https://www.upwork.com/jobs/~01", "title": "Clean up a Python script", "client": "Payment verified",
+                 "pay": rules["lowest"] or "$30 an hour", "text": "Our Python script is slow. Please make it faster and add tests."}]
+
+
 def make_app(folder, delay=0.6, exam_dir=None, toy=None, linkedin=None):
     folder = Path(folder)
     toy = toy or make_repo(folder / "toy")
     return App(folder / "data", exam_dir or folder / "exam", make_backend=lambda name, model=None: PretendAI(delay),
                fetch=lambda repo, root=None, update=False: toy, list_repos=pretend_repos,
-               linkedin=linkedin or Fake().client())
+               linkedin=linkedin or Fake().client(),
+               fetch_jobs=pretend_jobs, upwork=PretendUpwork())
 
 
 def main():
