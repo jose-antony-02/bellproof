@@ -50,9 +50,14 @@ python -m bellproof
 
 If you reach your Claude plan limit, the app says so and keeps what it already checked.
 
+## On your phone
+
+Press **Phone** in the app, turn it on, and scan the code. The laptop must stay on, because it does the work. Steps, what Windows may ask, and a free private way to use it away from home: [docs/phone.md](docs/phone.md).
+
 ## Who can open it
 
-- The app listens on your own computer only.
+- The app listens on your own computer only, until you turn phone use on.
+- A phone must be paired with a one-time code before it can see anything.
 - A browser needs a key. The start command gives one to your browser.
 - Other websites cannot read it or press its buttons (own address only, own page only, secret token).
 - Your posts and settings stay in the `data/` folder, which Git ignores.
