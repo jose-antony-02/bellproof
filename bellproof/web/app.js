@@ -418,11 +418,13 @@ async function privatePage(here) {
 const SAYS = {
   backed: "Backed", opinion: "Your opinion", too_strong: "Too strong", user_confirmed: "You vouch for it", not_found: "Nothing found",
   contradicted: "Your work says something else", blank: "Your words go here", ai_opinion: "The AI's opinion",
+  no_fact: "Nothing to check", odd_tag: "Tag not in your work", ai_link: "The AI's link",
 };
 const TITLES = {
   backed: "Your work shows this.", opinion: "This is your opinion.", too_strong: "This says more than your work shows.",
   user_confirmed: "You vouch for this.", not_found: "Nothing shows this.", contradicted: "Your work says something else.",
   blank: "Your own words go here.", ai_opinion: "The AI wrote this opinion.",
+  no_fact: "Nothing to check here.", odd_tag: "This tag is not in your work.", ai_link: "The AI added this link.",
 };
 const FROM = {
   test: "from a test", code: "from the code", commit: "from a commit message",
@@ -473,7 +475,7 @@ async function draftPage(here, number) {
   const done = () => ["posted", "posting", "unsure"].includes(draft.state);
   const todo = () => draft.sentences.map((s, i) => i).filter(i => {
     const s = draft.sentences[i];
-    return s.light === "stop" || (s.light === "caution" && !kept.has(s.text) && s.claims.some(c => ["too_strong", "ai_opinion"].includes(c.verdict)));
+    return s.light === "stop" || (s.light === "caution" && !kept.has(s.text) && s.claims.some(c => ["too_strong", "ai_opinion", "odd_tag", "ai_link"].includes(c.verdict)));
   });
   const change = async (path, body) => { draft = await api(`/api/drafts/${number}/${path}`, body); picked = null; mode = ""; };
 
@@ -542,7 +544,7 @@ async function draftPage(here, number) {
     const loud = loudWords(s.text, s.softer);
     const title = worst.verdict === "too_strong" && loud.length === 1 ? `“${loud[0][0].toUpperCase()}${loud[0].slice(1)}” is more than your work shows.` : TITLES[worst.verdict];
     const body = [
-      lone ? (worst.light === "go" && worst.verdict !== "opinion" ? null : p(why(worst))) : p(`This sentence says ${s.claims.length} things.`),
+      lone ? (worst.verdict === "backed" ? null : p(why(worst))) : p(`This sentence says ${s.claims.length} things.`),
       s.softer && open ? h("p", { class: "try" }, h("small", {}, "Say this instead"), s.softer) : null,
       lone ? proof(worst) : h("ul", { class: "claims" }, worstFirst(s.claims).map(c => h("li", {},
         h("div", { class: "line" }, mark(c.light), h("div", {}, c.claim, h("small", {}, SAYS[c.verdict]))),
@@ -560,7 +562,7 @@ async function draftPage(here, number) {
       else if (s.light === "stop" && !lone) acts.push(big("Change it", edit), several ? button(...drop) : null);
       else if (s.light === "stop") acts.push(big(...drop), worst.verdict === "not_found" ? button("It is true, I vouch for it", vouch(worst)) : several ? button("Change it", edit) : null);
       else if (worst.verdict === "ai_opinion") acts.push(big("Yes, I think so too", keep), button("Change it", edit));
-      else if (worst.verdict === "too_strong") acts.push(big("Change it", edit), button("Keep mine", keep));
+      else if (["too_strong", "odd_tag", "ai_link"].includes(worst.verdict)) acts.push(big("Change it", edit), button("Keep mine", keep));
     }
     if (picked !== null && !(left.length && left[0] === i)) acts.push(button(open && left.length ? "Go to what is left" : "Back", next));
     return sheet(steps(), title, body, acts);

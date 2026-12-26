@@ -53,6 +53,7 @@ def sentences(text):
 
 def covered(sentence, claims):
     """True if the claims still carry the sentence's words and every number."""
+    sentence = facts.without_links(sentence)
     words = set(tokens(sentence))
     said = " ".join(claims)
     if facts.numbers(sentence) - facts.numbers(said):

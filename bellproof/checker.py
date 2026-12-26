@@ -65,12 +65,18 @@ The claim is one sentence cut from a post. <around> holds the sentences just bef
 show what words like "it" or "so" point at. It is the writer talking, so it is never evidence."""
 
 
+HAS_LINK = """
+"(link)" stands for a web address in the post. Do not judge it, only the rest of the claim."""
+
+
 def build_prompt(claim, sources, around=""):
     blocks = [
         f'<evidence id="{number}" from="{source.ref}">\n{source.text}\n</evidence>'
         for number, source in enumerate(sources, 1)
     ]
-    return "\n".join(blocks) + (AROUND.format(around=around) if around else "") + f"\n<claim>{claim}</claim>"
+    said = facts.LINK.sub("(link)", claim)
+    return ("\n".join(blocks) + (AROUND.format(around=around) if around else "")
+            + (HAS_LINK if said != claim else "") + f"\n<claim>{said}</claim>")
 
 
 def find_quote(quote, cited, sources):
@@ -113,7 +119,7 @@ def gate(claim, answer, sources, context):
             result.verdict = NOT_FOUND
             result.reason = f"Name not in the evidence: {', '.join(lost)}"
 
-    if verdict == OPINION and facts.numbers(claim):
+    if verdict == OPINION and facts.numbers(facts.without_links(claim)):
         result.verdict = NOT_FOUND
         result.reason = "It has a number in it, so it is not only an opinion."
     return result
