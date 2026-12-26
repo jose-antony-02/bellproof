@@ -7,6 +7,7 @@ from bellproof.server import Doors, Server
 
 from .browser import Browser
 from .demo import make_app
+from .fake_linkedin import Fake
 from .fakes import make_repo
 
 
@@ -22,9 +23,18 @@ def index(toy):
 
 
 @pytest.fixture
-def server(tmp_path, toy):
+def fake():
+    """A pretend LinkedIn."""
+    made = Fake()
+    yield made
+    made.shutdown()
+    made.server_close()
+
+
+@pytest.fixture
+def server(tmp_path, toy, fake):
     """The real web server on a free port, with a pretend AI behind it."""
-    app = make_app(tmp_path, delay=0, toy=toy)
+    app = make_app(tmp_path, delay=0, toy=toy, linkedin=fake.client())
     made = Server(app, Doors(app.store), ("127.0.0.1", 0))
     made.phone._find = lambda: [{"address": "127.0.0.2", "kind": "home"}]
     threading.Thread(target=made.serve_forever, args=(0.02,), daemon=True).start()
@@ -43,7 +53,7 @@ def laptop(server):
 
 
 @pytest.fixture
-def app(tmp_path, toy):
-    made = make_app(tmp_path, delay=0, toy=toy)
+def app(tmp_path, toy, fake):
+    made = make_app(tmp_path, delay=0, toy=toy, linkedin=fake.client())
     yield made
     made.close()
