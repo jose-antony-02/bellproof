@@ -1,0 +1,8 @@
+{"id": "p1", "text": "I built a data quality engine in Python. The rules live in a CSV file, and every run is logged to SQLite. I really enjoyed this one."}
+{"id": "p2", "text": "My record matcher reaches 0.978 precision and 0.968 recall, and CI fails if quality drops."}
+{"id": "p3", "text": "Kenbun records your meeting without a bot, transcribes it on your PC and writes short notes."}
+{"id": "p4", "text": "New release of Control Room: a health score, a list of running programs and no installation needed."}
+{"id": "p5", "text": "Echo Reminders repeats weekly, monthly or yearly. It never pops up while your laptop is locked, and it needs no account."}
+{"id": "p6", "text": "FocusGuard is my Android app for putting the phone down. It blocks apps, locks the phone at night and cannot use the internet."}
+{"id": "p7", "text": "Spent the weekend on the football club site: live bracket, countdown timer, and a layout that works on phones."}
+{"id": "p8", "text": "I am learning APIs one file at a time: GET requests, status codes, authentication, POST, pagination and error handling."}
