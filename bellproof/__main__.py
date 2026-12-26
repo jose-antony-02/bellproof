@@ -1,10 +1,10 @@
-"""Run with: python -m bellproof <command>"""
+"""Run with: python -m bellproof (opens the app) or python -m bellproof <command>"""
 
 import argparse
 import sys
 from pathlib import Path
 
-from . import backends, claims, exam, marking
+from . import backends, claims, exam, launch, marking
 from .checker import Checker
 from .evidence import RepoIndex, fetch_repo
 
@@ -90,7 +90,8 @@ def cmd_score(args):
 
 def parser():
     top = argparse.ArgumentParser(prog="bellproof", description="Check claims against public code.")
-    commands = top.add_subparsers(dest="command", required=True)
+    commands = top.add_subparsers(dest="command")
+    top.set_defaults(handler=launch.start, no_browser=False)
 
     def add(name, handler, help_text, ai=False):
         sub = commands.add_parser(name, help=help_text)
@@ -101,6 +102,8 @@ def parser():
             sub.add_argument("--batch", type=int, help="stop after this many new AI calls")
         return sub
 
+    sub = add("open", launch.start, "open the app in your browser (same as no command)")
+    sub.add_argument("--no-browser", action="store_true", help="only print the start link")
     sub = add("check", cmd_check, "check a piece of text", ai=True)
     sub.add_argument("text")
     sub.add_argument("--repo", action="append", required=True, help="owner/name, can repeat")
