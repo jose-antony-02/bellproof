@@ -1,0 +1,72 @@
+{"id": "c001", "repo": "jose-antony-02/st-catherine-fc-website", "claim": "The admin area is secured with server-side authentication.", "half": "practice"}
+{"id": "c002", "repo": "jose-antony-02/control-room", "claim": "CI checks that the PowerShell scripts parse on every push.", "half": "practice"}
+{"id": "c003", "repo": "jose-antony-02/dq-control", "claim": "I built a data quality engine where the rules live in a CSV control table.", "half": "practice"}
+{"id": "c004", "repo": "jose-antony-02/Kenbun", "claim": "Kenbun has a full automated test suite.", "half": "locked"}
+{"id": "c005", "repo": "jose-antony-02/Echo-Reminders", "claim": "It syncs reminders across devices through the cloud.", "half": "practice"}
+{"id": "c006", "repo": "jose-antony-02/Kenbun", "claim": "It works on Windows, macOS and Linux.", "half": "locked"}
+{"id": "c007", "repo": "jose-antony-02/goldenmatch", "claim": "There is a hook for a second opinion on borderline pairs.", "half": "practice"}
+{"id": "c008", "repo": "jose-antony-02/FocusGuard", "claim": "The project has unit tests for the night lock rules.", "half": "practice"}
+{"id": "c009", "repo": "jose-antony-02/dq-control", "claim": "The auto-suggested rules had a recall of 0.955.", "half": "locked"}
+{"id": "c010", "repo": "jose-antony-02/control-room", "claim": "The health score starts at 100 and loses points for each problem.", "half": "locked"}
+{"id": "c011", "repo": "jose-antony-02/FocusGuard", "claim": "The emergency override makes you wait 60 seconds.", "half": "locked"}
+{"id": "c012", "repo": "jose-antony-02/Echo-Reminders", "claim": "Reminders can repeat weekly, monthly or yearly.", "half": "locked"}
+{"id": "c013", "repo": "jose-antony-02/FocusGuard", "claim": "It is impossible to get around the blocking.", "half": "locked"}
+{"id": "c014", "repo": "jose-antony-02/Echo-Reminders", "claim": "It is written in C#.", "half": "practice"}
+{"id": "c015", "repo": "jose-antony-02/dq-control", "claim": "The engine can check that one date column is not earlier than another in the same row.", "half": "locked"}
+{"id": "c016", "repo": "jose-antony-02/dq-control", "claim": "The engine has no dependencies beyond the Python standard library.", "half": "practice"}
+{"id": "c017", "repo": "jose-antony-02/control-room", "claim": "It kills slow programs automatically.", "half": "practice"}
+{"id": "c018", "repo": "jose-antony-02/control-room", "claim": "I built a tool that shows what your Windows PC is doing in plain words.", "half": "practice"}
+{"id": "c019", "repo": "jose-antony-02/FocusGuard", "claim": "It works on Android 8.0 or newer.", "half": "locked"}
+{"id": "c020", "repo": "jose-antony-02/control-room", "claim": "It collects usage data and sends it to my server.", "half": "locked"}
+{"id": "c021", "repo": "jose-antony-02/goldenmatch", "claim": "The CI pipeline runs a quality gate on every pull request.", "half": "locked"}
+{"id": "c022", "repo": "jose-antony-02/Kenbun", "claim": "The default Whisper model is large.", "half": "practice"}
+{"id": "c023", "repo": "jose-antony-02/Echo-Reminders", "claim": "A reminder set for the 31st falls on the last day of shorter months.", "half": "locked"}
+{"id": "c024", "repo": "jose-antony-02/dq-control", "claim": "It processes streaming data in real time.", "half": "locked"}
+{"id": "c025", "repo": "jose-antony-02/control-room", "claim": "It needs Node.js to run.", "half": "locked"}
+{"id": "c026", "repo": "jose-antony-02/control-room", "claim": "The local server rejects requests with an unexpected Host header.", "half": "practice"}
+{"id": "c027", "repo": "jose-antony-02/goldenmatch", "claim": "The matcher never merges two different people.", "half": "practice"}
+{"id": "c028", "repo": "jose-antony-02/dq-control", "claim": "The hand-written rule set caught every injected defect.", "half": "locked"}
+{"id": "c029", "repo": "jose-antony-02/Echo-Reminders", "claim": "Thousands of people use it every day.", "half": "locked"}
+{"id": "c030", "repo": "jose-antony-02/dq-control", "claim": "It detects statistical drift in the data.", "half": "practice"}
+{"id": "c031", "repo": "jose-antony-02/st-catherine-fc-website", "claim": "The site is built with React.", "half": "practice"}
+{"id": "c032", "repo": "jose-antony-02/Echo-Reminders", "claim": "It needs admin rights to install.", "half": "practice"}
+{"id": "c033", "repo": "jose-antony-02/Kenbun", "claim": "I built a meeting notes tool that transcribes audio locally with Whisper.", "half": "locked"}
+{"id": "c034", "repo": "jose-antony-02/goldenmatch", "claim": "Blocking avoids 98.9% of comparisons.", "half": "locked"}
+{"id": "c035", "repo": "jose-antony-02/api-fundamentals", "claim": "The exercises use the GitHub REST API.", "half": "locked"}
+{"id": "c036", "repo": "jose-antony-02/dq-control", "claim": "I think a control table is the nicest way to manage quality rules.", "half": "practice"}
+{"id": "c037", "repo": "jose-antony-02/st-catherine-fc-website", "claim": "The home page has a countdown timer to the tournament.", "half": "practice"}
+{"id": "c038", "repo": "jose-antony-02/st-catherine-fc-website", "claim": "I built a website for a football club founded in 1953.", "half": "locked"}
+{"id": "c039", "repo": "jose-antony-02/api-fundamentals", "claim": "I implemented retries with exponential backoff.", "half": "locked"}
+{"id": "c040", "repo": "jose-antony-02/FocusGuard", "claim": "It has been tested on many real phones.", "half": "practice"}
+{"id": "c041", "repo": "jose-antony-02/FocusGuard", "claim": "The app cannot use the internet.", "half": "practice"}
+{"id": "c042", "repo": "jose-antony-02/FocusGuard", "claim": "Night Lock keeps calls and emergency calls working.", "half": "locked"}
+{"id": "c043", "repo": "jose-antony-02/Kenbun", "claim": "It labels each speaker in the call by name.", "half": "practice"}
+{"id": "c044", "repo": "jose-antony-02/goldenmatch", "claim": "My matcher reaches 0.978 precision on real customer data.", "half": "practice"}
+{"id": "c045", "repo": "jose-antony-02/Kenbun", "claim": "It records the computer's audio and your microphone as two separate tracks.", "half": "locked"}
+{"id": "c046", "repo": "jose-antony-02/Kenbun", "claim": "A second pass checks the notes against the whole transcript.", "half": "locked"}
+{"id": "c047", "repo": "jose-antony-02/api-fundamentals", "claim": "I built a repo that teaches API basics with one concept per file.", "half": "practice"}
+{"id": "c048", "repo": "jose-antony-02/goldenmatch", "claim": "I built customer record matching with golden-record survivorship.", "half": "locked"}
+{"id": "c049", "repo": "jose-antony-02/Kenbun", "claim": "You stop a recording by pressing Ctrl+C.", "half": "practice"}
+{"id": "c050", "repo": "jose-antony-02/dq-control", "claim": "The engine reads its tables from a PostgreSQL database.", "half": "practice"}
+{"id": "c051", "repo": "jose-antony-02/goldenmatch", "claim": "The matcher uses a language model to judge borderline pairs.", "half": "locked"}
+{"id": "c052", "repo": "jose-antony-02/FocusGuard", "claim": "It is published on the Google Play Store.", "half": "locked"}
+{"id": "c053", "repo": "jose-antony-02/api-fundamentals", "claim": "I implemented pagination that follows the Link header until the last page.", "half": "practice"}
+{"id": "c054", "repo": "jose-antony-02/api-fundamentals", "claim": "Learning the basics of HTTP matters more than learning any one tool.", "half": "practice"}
+{"id": "c055", "repo": "jose-antony-02/goldenmatch", "claim": "Nicknames such as Bob are mapped to Robert before matching.", "half": "locked"}
+{"id": "c056", "repo": "jose-antony-02/FocusGuard", "claim": "I wrote it in Kotlin.", "half": "practice"}
+{"id": "c057", "repo": "jose-antony-02/goldenmatch", "claim": "The default match threshold is 0.90.", "half": "locked"}
+{"id": "c058", "repo": "jose-antony-02/control-room", "claim": "It is written mainly in PowerShell.", "half": "locked"}
+{"id": "c059", "repo": "jose-antony-02/goldenmatch", "claim": "I used a phonetic algorithm to compare names.", "half": "practice"}
+{"id": "c060", "repo": "jose-antony-02/Kenbun", "claim": "I designed and trained the speech recognition model.", "half": "locked"}
+{"id": "c061", "repo": "jose-antony-02/goldenmatch", "claim": "My matcher reaches 0.978 precision on synthetic data.", "half": "practice"}
+{"id": "c062", "repo": "jose-antony-02/Kenbun", "claim": "Nothing ever leaves your PC.", "half": "practice"}
+{"id": "c063", "repo": "jose-antony-02/Kenbun", "claim": "No bot joins the call.", "half": "practice"}
+{"id": "c064", "repo": "jose-antony-02/Echo-Reminders", "claim": "I added logic tests for the schedule rules.", "half": "locked"}
+{"id": "c065", "repo": "jose-antony-02/FocusGuard", "claim": "I built an Android app that blocks distracting apps.", "half": "practice"}
+{"id": "c066", "repo": "jose-antony-02/Kenbun", "claim": "There is an offline option that writes the notes with a local Ollama model.", "half": "practice"}
+{"id": "c067", "repo": "jose-antony-02/Echo-Reminders", "claim": "I built a reminder app for Windows that keeps reminding you until you click Done.", "half": "practice"}
+{"id": "c068", "repo": "jose-antony-02/dq-control", "claim": "Every run writes an audit trail to a SQLite database.", "half": "locked"}
+{"id": "c069", "repo": "jose-antony-02/dq-control", "claim": "CI fails if detection quality drops below a floor.", "half": "practice"}
+{"id": "c070", "repo": "jose-antony-02/goldenmatch", "claim": "I wrote it in Java.", "half": "practice"}
+{"id": "c071", "repo": "jose-antony-02/st-catherine-fc-website", "claim": "The tournament bracket updates live for every visitor using Supabase.", "half": "locked"}
+{"id": "c072", "repo": "jose-antony-02/dq-control", "claim": "My hand-written rules caught 210 of 220 injected defects.", "half": "locked"}
