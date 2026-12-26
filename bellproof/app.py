@@ -9,7 +9,9 @@ from .checker import Checker
 from .evidence import (RepoIndex, commit_sources, fetch_repo, head_of, parse_repo,
                        read_text, tracked_files)
 from .jobs import Jobs
-from .store import Refused, Store
+from .linkedin import LinkedIn, NotPosted, Unsure, post_url
+from .store import APPROVED, POSTED, UNSURE, Refused, Store
+from .vault import WindowsVault
 
 DATA = Path("data")
 MAX_POST = 3000        # LinkedIn's limit for one post
@@ -24,11 +26,12 @@ def whole_number(value):
 
 class App:
     def __init__(self, data=DATA, exam_dir=exam.EXAM_DIR, make_backend=backends.make_backend,
-                 fetch=fetch_repo, list_repos=github.public_repos):
+                 fetch=fetch_repo, list_repos=github.public_repos, linkedin=None):
         self.data = Path(data)
         self.exam_dir = Path(exam_dir)
         self.store = Store(self.data / "app.db")
         self.jobs = Jobs()
+        self.linkedin = linkedin or LinkedIn(WindowsVault())
         self._make_backend = make_backend
         self._fetch = fetch
         self._list_repos = list_repos
@@ -153,7 +156,7 @@ class App:
         return {
             "id": draft["id"], "kind": draft["kind"], "title": draft["title"], "text": draft["text"],
             "hash": draft["hash"], "repos": draft["repos"], "state": draft["state"],
-            "ai": bool(draft["ai_text"]), "updated": draft["updated"], "posted_at": draft["posted_at"], "post_ref": draft["post_ref"],
+            "ai": bool(draft["ai_text"]), "updated": draft["updated"], "posted_at": draft["posted_at"], "post_url": post_url(draft["post_ref"]),
             "checked": bool(check), "light": check["light"] if check else "",
             "sentences": [{**s, "text": draft["text"][s["start"]:s["end"]]} for s in sentences],
             "stops": self.stops(draft), "cautions": self.cautions(draft),
@@ -295,6 +298,34 @@ class App:
     def mark_posted(self, number):
         self.refuse_private_words(self.store.draft(whole_number(number))["text"])
         self.store.mark_posted(whole_number(number))
+        return self.draft_view(number)
+
+    def post(self, number, seen_hash, visible_to):
+        """The only place that posts. It needs your click, and it tries once."""
+        draft = self.store.draft(whole_number(number))
+        if self.stops(draft):
+            raise Refused("Not yet: " + " ".join(self.stops(draft)))
+        self.store.start_posting(draft["id"], str(seen_hash))
+        try:
+            post_ref = self.linkedin.post(draft["text"], visible_to)
+        except NotPosted as error:
+            self.store.end_posting(draft["id"], APPROVED)
+            raise ValueError(f"Nothing was posted. {error}")
+        except Unsure as error:
+            self.store.end_posting(draft["id"], UNSURE)
+            return {**self.draft_view(number), "note": str(error)}
+        except BaseException:
+            self.store.end_posting(draft["id"], UNSURE)
+            raise
+        self.store.end_posting(draft["id"], POSTED, post_ref)
+        return self.draft_view(number)
+
+    def settle(self, number, is_there):
+        """You looked on LinkedIn: is the post there or not?"""
+        draft = self.store.draft(whole_number(number))
+        if draft["state"] != UNSURE:
+            raise Refused("There is nothing to settle here.")
+        self.store.end_posting(draft["id"], POSTED if is_there is True else APPROVED)
         return self.draft_view(number)
 
     def delete(self, number):

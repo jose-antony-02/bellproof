@@ -25,6 +25,7 @@ from socketserver import TCPServer
 from urllib.parse import parse_qsl, unquote, urlsplit
 
 from .jobs import Busy
+from .linkedin import CALLBACK
 from .phone import PhoneDoor, is_private
 from .store import Refused
 
@@ -115,7 +116,7 @@ def page_token(token):
     return hmac.new(token.encode(), b"bellproof page", hashlib.sha256).hexdigest()
 
 
-LAPTOP_ONLY = ("/api/phone",)
+LAPTOP_ONLY = ("/api/phone", "/api/linkedin/")
 
 
 def phone_routes(phone, doors):
@@ -128,6 +129,25 @@ def phone_routes(phone, doors):
         ("POST", r"/api/phone/off", lambda r: then(phone.off())),
         ("POST", r"/api/phone/code", lambda r: then(phone.new_code())),
         ("POST", r"/api/phone/forget", lambda r: then(doors.forget(r.body.get("id")))),
+    ]
+
+
+def linkedin_routes(app, redirect):
+    def view():
+        return {**app.linkedin.view(), "redirect": redirect}
+
+    def then(*work):
+        return view()
+
+    return [
+        ("GET", r"/api/linkedin", lambda r: view()),
+        ("POST", r"/api/linkedin/keys",
+         lambda r: then(app.linkedin.save_keys(r.body.get("id", ""), r.body.get("secret", "")))),
+        ("POST", r"/api/linkedin/connect", lambda r: {"url": app.linkedin.start_sign_in(redirect)}),
+        ("POST", r"/api/linkedin/forget", lambda r: then(app.linkedin.forget())),
+        ("POST", r"/api/drafts/(\d+)/post",
+         lambda r, n: app.post(n, r.body.get("hash"), r.body.get("visible_to"))),
+        ("POST", r"/api/drafts/(\d+)/settle", lambda r, n: app.settle(n, r.body.get("is_there"))),
     ]
 
 
@@ -205,7 +225,9 @@ class Handler(BaseHTTPRequestHandler):
             raise Denied(503, "Phone use is switched off on the laptop.")
         if not is_private(self.client_address[0]):
             raise Denied(403, "Bellproof does not answer the open internet.")
-        if self.headers.get("Host", "") not in self.server.hosts:
+        back = self.command == "GET" and urlsplit(self.path).path == CALLBACK and self.server.kind == "laptop"
+        if self.headers.get("Host", "") not in self.server.hosts and not (
+                back and self.headers.get("Host") == urlsplit(self.server.redirect).netloc):
             raise Denied(421, "Wrong address.")
 
     def guard_change(self):
@@ -302,6 +324,10 @@ class Handler(BaseHTTPRequestHandler):
                 raise Denied(403, "This start link was already used. Start Bellproof again.")
             token = self.server.doors.let_in("laptop", "This laptop")
             return self.send(303, b"", extra=[("Location", "/"), self.cookie_header(token)])
+        if method == "GET" and path == CALLBACK and self.server.kind == "laptop":
+            # No cookie comes along from linkedin.com, so the one-time state is the key here.
+            self.server.app.linkedin.finish_sign_in(self.query)
+            return self.send(303, b"", extra=[("Location", f"{self.server.url}/#/linkedin")])
         if method == "POST":
             self.guard_change()
         if method == "POST" and path == "/api/pair" and self.server.kind == "phone":
@@ -331,11 +357,12 @@ class Server(ThreadingHTTPServer):
         """The laptop's door makes the phone's door; `phone` is only given to that second one."""
         self.app, self.doors, self.kind = app, doors, "phone" if phone else "laptop"
         self.phone = phone or PhoneDoor(doors, self.open_for_phone)
-        self.routes = routes(app) + phone_routes(self.phone, doors)
         super().__init__(address, Handler)
         port = self.server_address[1]
         self.url = f"http://{address[0]}:{port}"
         self.hosts = {f"{address[0]}:{port}"}
+        self.redirect = f"http://localhost:{port}{CALLBACK}"
+        self.routes = routes(app) + phone_routes(self.phone, doors) + linkedin_routes(app, self.redirect)
 
     def open_for_phone(self, address):
         return Server(self.app, self.doors, (address, self.server_address[1]), phone=self.phone)
