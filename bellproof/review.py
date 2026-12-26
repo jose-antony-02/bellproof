@@ -1,0 +1,141 @@
+"""Check a whole post: every sentence gets a light, with its evidence beside it."""
+
+import re
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from urllib.parse import quote as url_quote
+
+from . import claims as splitting
+from . import facts
+from .checker import (BACKED, CONTRADICTED, NOT_FOUND, OPINION, TOO_STRONG,
+                      USER_CONFIRMED)
+from .evidence import tokens
+
+GO, CAUTION, STOP = "go", "caution", "stop"
+LIGHTS = {
+    BACKED: GO, OPINION: GO, TOO_STRONG: CAUTION, USER_CONFIRMED: CAUTION,
+    NOT_FOUND: STOP, CONTRADICTED: STOP,
+}
+AT_ONCE = 3  # each check starts one `claude` program, so keep this small
+
+
+def worst(lights):
+    for light in (STOP, CAUTION, GO):
+        if light in lights:
+            return light
+    return STOP  # nothing was checked, so nothing may pass
+
+
+def best_places(sentences, claims):
+    """Which sentence each claim belongs to, by shared words and numbers.
+
+    Claims come in reading order, so a later claim never goes to an earlier
+    sentence. That matters because claims repeat words from sentences before.
+    """
+    bags = [(set(tokens(s)), facts.numbers(s)) for s in sentences]
+    best = [(0.0, [])] * len(sentences)  # best way so far that ends at each sentence
+    for claim in claims:
+        words, digits = set(tokens(claim)), facts.numbers(claim)
+        way, step = (float("-inf"), []), []
+        for i, (bag, nums) in enumerate(bags):
+            way = max(way, best[i], key=lambda w: w[0])
+            shared = len(words & bag) + 2 * len(digits & nums) + len(words & bag) / (len(bag) or 1)
+            step.append((way[0] + shared, way[1] + [i]))
+        best = step
+    return max(best, key=lambda w: w[0])[1]
+
+
+def link_claims(sentences, claims):
+    """Put every claim under the sentence it came from. Returns a list per sentence.
+
+    A sentence whose own claims do not carry all of it is also checked whole,
+    so no sentence can get a green light for something nobody looked at.
+    """
+    under = [[c for c in claims if c == sentence] for sentence in sentences]
+    rest = [c for c in claims if c not in sentences]
+    for claim, place in zip(rest, best_places(sentences, rest)):
+        under[place].append(claim)
+    for sentence, own in zip(sentences, under):
+        if not own or not splitting.covered(sentence, own):
+            if sentence not in own:
+                own.append(sentence)
+    return under
+
+
+def receipt_url(result, version, text):
+    """A link to the exact line on GitHub, at the version that was checked."""
+    if not result.repo or not version:
+        return ""
+    base = f"https://github.com/{result.repo}"
+    if result.path.startswith("commit "):
+        return f"{base}/commit/{result.path.split()[1]}"
+    path = result.path.removeprefix(f"{result.repo}/")
+    first = int(re.search(r":(\d+)-\d+$", result.ref).group(1))
+    wanted = facts.squash(result.quote.strip().splitlines()[0])
+    offset = next((i for i, line in enumerate(text.splitlines()) if wanted in facts.squash(line)), 0)
+    return f"{base}/blob/{version}/{url_quote(path)}#L{first + offset}"
+
+
+def describe(result, index, versions):
+    text = next((s.text for s in index.sources if s.ref == result.ref and s.repo == result.repo), "")
+    return {
+        "claim": result.claim, "verdict": result.verdict, "light": LIGHTS[result.verdict],
+        "reason": result.reason, "quote": result.quote.strip()[:400], "ref": result.ref,
+        "strength": result.strength, "softer": result.softer.strip(),
+        "url": receipt_url(result, versions.get(result.repo), text),
+    }
+
+
+def softer_sentence(own):
+    """The sentence again, with the too-strong parts said more carefully."""
+    if not any(c["verdict"] == TOO_STRONG and c["softer"] for c in own):
+        return ""
+    parts = [c["softer"] if c["verdict"] == TOO_STRONG and c["softer"] else c["claim"]
+             for c in own if c["light"] != STOP]
+    return " ".join(p if p[-1] in ".!?" else p + "." for p in parts)
+
+
+def finish(sentences):
+    """Work out the lights again, for example after you confirm a claim."""
+    for sentence in sentences:
+        sentence["light"] = worst([c["light"] for c in sentence["claims"]])
+        sentence["softer"] = softer_sentence(sentence["claims"])
+    return {"sentences": sentences, "light": worst([s["light"] for s in sentences])}
+
+
+def check_text(text, checker, versions=None, progress=lambda step, done, total: None):
+    """The whole check. `progress` may raise to stop it early."""
+    spans = splitting.spans(text)
+    if not spans:
+        raise ValueError("There is no sentence to check.")
+    parts = [text[start:end] for start, end in spans]
+    progress("Cutting your post into single claims", 0, 0)
+    under = link_claims(parts, splitting.split(text, checker.backend))
+    jobs = list(dict.fromkeys(claim for own in under for claim in own))
+    results = {}
+    progress("Looking for evidence", 0, len(jobs))
+    pool = ThreadPoolExecutor(AT_ONCE)
+    try:
+        waiting = {pool.submit(checker.check, claim): claim for claim in jobs}
+        for done in as_completed(waiting):
+            results[waiting[done]] = describe(done.result(), checker.index, versions or {})
+            progress("Looking for evidence", len(results), len(jobs))
+    finally:
+        pool.shutdown(wait=True, cancel_futures=True)  # answers we already have are saved
+    return finish([
+        {"start": start, "end": end, "claims": [results[c] for c in own]}
+        for (start, end), own in zip(spans, under)
+    ])
+
+
+def confirm(check, claim):
+    """You vouch for a claim the code does not show. It never beats a contradiction."""
+    hit = False
+    for sentence in check["sentences"]:
+        for item in sentence["claims"]:
+            if item["claim"] == claim and item["verdict"] == NOT_FOUND:
+                item.update(verdict=USER_CONFIRMED, light=LIGHTS[USER_CONFIRMED],
+                            reason="You confirmed this. The code does not show it.")
+                hit = True
+    if not hit:
+        raise ValueError("Only a claim with nothing found can be confirmed by you.")
+    return finish(check["sentences"])
