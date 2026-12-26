@@ -492,10 +492,10 @@ async function draftPage(here, number) {
   };
   const edit = () => { mode = "edit"; draw(); leftBox.querySelector("textarea").focus(); };
   // Opens the text with this sentence selected, so you can type over it.
-  const editAt = s => () => {
+  const editAt = (s, all = true) => () => {
     const from = letters().slice(0, s.start).join("").length, box = (edit(), editor.box);
     if (box.value !== draft.text) return;
-    box.setSelectionRange(from, from + s.text.length);
+    box.setSelectionRange(all ? from : from + s.text.length, from + s.text.length);
     // The box is as tall as its text, so the page has to scroll to the right part itself.
     leftBox.scrollTop = Math.max(0, box.offsetTop + box.offsetHeight * from / (box.value.length || 1) - leftBox.clientHeight / 3);
   };
@@ -523,13 +523,16 @@ async function draftPage(here, number) {
     return (before + gap + after).replace(/\n{3,}/g, "\n\n").trim();
   };
 
+  // The sentence the panel talks about.
+  const current = () => picked ?? (draft.checked && held() && !running() ? todo()[0] : undefined);
+
   // ---- the left side ----
 
   const fresh = [];
   const post = () => {
     const all = letters(), out = [];
     let at = 0;
-    const now = picked ?? (draft.checked && held() && !running() ? todo()[0] : undefined);
+    const now = current();
     draft.sentences.forEach((s, i) => {
       const before = looks.get(s.text) || "raw", look = s.light || (running() ? before : "raw");
       const span = sentenceSpan(s, i, before, now === i, pick(i));
@@ -551,7 +554,10 @@ async function draftPage(here, number) {
       draft.title ? p(draft.title, "name") : null,
       draft.ai && !done() && mode !== "edit" ? p("The AI wrote the first draft. Make it sound like you before you say yes.", "dim") : null,
       mode === "edit" ? [editor.box, editor.count] : post(),
-      mode === "edit" || running() || done() ? null : h("div", { class: "foot" }, button("Edit", edit, "quiet"),
+      mode === "edit" || running() || done() ? null : h("div", { class: "foot" }, button("Edit", () => {
+        const s = draft.sentences[current()];
+        (s ? editAt(s, false) : edit)();
+      }, "quiet"),
         draft.state === "rejected" ? button("Delete it for good", removeDraft, "quiet bad")
           : button("Reject", async () => { await change("reject", {}); draw(); }, "quiet"))];
   };
