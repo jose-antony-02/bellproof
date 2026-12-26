@@ -118,6 +118,10 @@ def gate(claim, answer, sources, context):
         if lost:
             result.verdict = NOT_FOUND
             result.reason = f"Name not in the evidence: {', '.join(lost)}"
+            return result
+        if source.kind == "you":
+            result.verdict = USER_CONFIRMED
+            result.reason = "This comes from your own facts. Your public code does not show it."
 
     if verdict == OPINION and facts.numbers(facts.without_links(claim)):
         result.verdict = NOT_FOUND
