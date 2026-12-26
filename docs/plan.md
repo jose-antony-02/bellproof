@@ -16,7 +16,7 @@ Think of a strict friend who reads your post before you send it.
 | Step | What you get |
 |---|---|
 | 1. Checker and its exam (**built**) | A score showing how often a false claim slips through |
-| 2. Screen (**built**) | Lights, evidence, Approve, Edit, Reject, Copy |
+| 2. Screen (**built**) | Weights and marks, evidence, Approve, Edit, Reject, Copy ([new look](look.md) since 26 December 2026) |
 | 3. Phone (**built**) | The same page on your phone, at home |
 | 4. Drafting (**built**) | Post ideas and drafts from your repos |
 | 5. Posting (**built**, not yet tried with the real LinkedIn) | The post goes to LinkedIn |

@@ -45,11 +45,12 @@ STATIC = {
     "/icon-180.png": ("icon-180.png", "image/png"),
     "/icon-192.png": ("icon-192.png", "image/png"),
     "/icon-512.png": ("icon-512.png", "image/png"),
+    "/roboto-flex.woff": ("roboto-flex.woff", "font/woff"),
 }
 
 SAFE_HEADERS = {
     "Content-Security-Policy":
-        "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; "
+        "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; font-src 'self'; "
         "manifest-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
     "X-Content-Type-Options": "nosniff",
     "X-Frame-Options": "DENY",
@@ -356,6 +357,7 @@ class Handler(BaseHTTPRequestHandler):
 
 class Server(ThreadingHTTPServer):
     daemon_threads = True
+    request_queue_size = 64  # the page asks for several files at once; with the usual 5, some were refused
     # On Windows "reuse" would let a second program share our address and listen in.
     allow_reuse_address = sys.platform != "win32"
     closed = False

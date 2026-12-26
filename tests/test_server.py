@@ -64,3 +64,15 @@ def test_the_page_never_builds_html_from_text():
     for risky in ("innerHTML", "outerHTML", "insertAdjacentHTML", "document.write", "eval("):
         assert risky not in script
     assert "proven" not in script.lower()
+
+
+def test_the_font_comes_from_the_app_and_nothing_from_the_internet(laptop):
+    assert laptop.ask("GET", "/roboto-flex.woff")[0] == 200
+    assert laptop.headers["Content-Type"] == "font/woff"
+    rules = laptop.headers["Content-Security-Policy"]
+    assert "font-src 'self';" in rules and "http" not in rules and "unsafe" not in rules
+    from bellproof.server import WEB
+    assert "OPEN FONT LICENSE" in (WEB / "roboto-flex-OFL.txt").read_text(encoding="utf-8")
+    for name in ("app.css", "index.html"):
+        text = (WEB / name).read_text(encoding="utf-8")
+        assert "//" not in text and "@import" not in text and " style=" not in text

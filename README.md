@@ -4,7 +4,7 @@ A helper for LinkedIn posts that asks "show me" before anything goes out.
 
 The goal: it drafts a post, checks each sentence against your public GitHub work, shows the evidence, and posts only after you say yes.
 
-**Status:** you can paste a post, see the evidence for every sentence, and approve, edit or reject it. See [the plan](docs/plan.md).
+**Status:** you can paste a post, see it turn heavy where your work backs it, and approve, edit or reject it. See [the plan](docs/plan.md).
 
 **No score yet.** The exam has 72 claims, but the right answers are not all marked, so there is no number to show.
 
@@ -41,22 +41,23 @@ python -m bellproof
 
 1. Open **Ideas**, tick your public repos, and press **Suggest 3 ideas**. Each idea shows the real line it rests on. Or type your own idea.
 2. Press **Write this one**. The draft is checked straight away.
-3. Fill the `[your words: ...]` gaps. The AI leaves them where only you know the answer. A post with a gap cannot be approved.
+3. Fill the `[your words: ...]` gaps (press **Write it**). The AI leaves them where only you know the answer. A post with a gap cannot be approved.
 
 - The AI may not invent numbers, feelings or experiences. If an opinion of its own slips in, it turns amber until you make it yours.
 - Topics you already used or already saw do not come back (a simple word comparison, so it can miss some).
-- **Private words:** list client or project names on that page. Plain code stops any text that has one, before it goes to the AI or out.
+- **Private words:** list client or project names under **Private words** (on the Ideas page and in Settings). Plain code stops any text that has one, before it goes to the AI or out.
 
 ## Check a post
 
 1. Paste your post and tick the public repos to look in.
-2. Press **Check it**. Every sentence gets a light:
-   - **green**: backed, or your own opinion
-   - **amber**: too strong, or only you vouch for it
-   - **red**: nothing found, or the work says something else
-3. Fix the reds: take the softer wording, edit, remove the sentence, or vouch for it yourself.
-4. Pull **Approve**, **Edit** or **Reject**. Your yes counts for those exact words only. Any change needs a new check.
-5. Press **Copy text** and paste it into LinkedIn.
+2. Press **Check it**. Every sentence gets a weight and a mark:
+   - **heavy, green mark**: backed, or your own opinion
+   - **normal, amber mark**: too strong, or only you vouch for it
+   - **thin, red mark**: nothing found, or the work says something else
+3. The panel walks you through what is left, one at a time: use the softer words, change it, take it out, or vouch for it yourself. After "Use these words" and "Take it out" it checks again by itself; sentences that did not change use their saved answers.
+4. Tap any sentence to see why, and **Show the line** for the evidence.
+5. The panel turns green only when every sentence is green. Then press **Approve**. Your yes counts for those exact words only. Any change needs a new check.
+6. Press **Copy text** and paste it into LinkedIn.
 
 If you reach your Claude plan limit, the app says so and keeps what it already checked.
 
@@ -77,7 +78,7 @@ Copy always works. If you want a Post button, set up your own free LinkedIn app:
 
 ## On your phone
 
-Press **Phone** in the app, turn it on, and scan the code. The laptop must stay on, because it does the work. Steps, what Windows may ask, and a free private way to use it away from home: [docs/phone.md](docs/phone.md).
+Open **Settings**, then **Phone**, turn it on, and scan the code. The laptop must stay on, because it does the work. Steps, what Windows may ask, and a free private way to use it away from home: [docs/phone.md](docs/phone.md).
 
 ## Who can open it
 
@@ -87,6 +88,10 @@ Press **Phone** in the app, turn it on, and scan the code. The laptop must stay 
 - Other websites cannot read it or press its buttons (own address only, own page only, secret token).
 - Your posts and settings stay in the `data/` folder, which Git ignores.
 - What Claude sees: your post, and matching pieces of the public repos you picked.
+
+## Settings
+
+**Settings** is at the top right, on the laptop and on the phone. It holds Phone, LinkedIn, Private words, Exam, and the bell: a soft ring when every fact is backed. The bell is off until you switch it on.
 
 ## Command line
 
@@ -100,7 +105,7 @@ Add `--backend ollama` to use a local model (`qwen3:4b` in [Ollama](https://olla
 
 ## The exam
 
-**1. You give the right answers.** Open the **Exam** page in the app and press the big buttons. The checker's answers are never shown there. Stop any time; it carries on where you left off. (`python -m bellproof mark` does the same in a terminal.)
+**1. You give the right answers.** Open **Settings**, then **Exam**, and press the big buttons. The checker's answers are never shown there. Stop any time; it carries on where you left off. (`python -m bellproof mark` does the same in a terminal.)
 
 **2. The checker takes the exam.** It saves as it goes. `--batch 10` stops after 10 AI calls; run it again to continue.
 
@@ -149,6 +154,10 @@ To click around with a pretend AI, open the link this prints:
 ```powershell
 python -m tests.demo
 ```
+
+## The look
+
+Words your work backs are heavy, the others stay thin. Why, and since when: [docs/look.md](docs/look.md). The font is [Roboto Flex](https://github.com/google/fonts/tree/main/ofl/robotoflex), served by the app itself, under the [SIL Open Font License](bellproof/web/roboto-flex-OFL.txt).
 
 ## Why this name?
 
