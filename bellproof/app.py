@@ -4,7 +4,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import backends, claims, drafting, exam, github, marking, review
+from . import backends, claims, drafting, exam, github, marking, profile, review
 from .checker import Checker
 from .evidence import (RepoIndex, commit_sources, fetch_repo, head_of, parse_repo,
                        read_text, tracked_files)
@@ -331,6 +331,78 @@ class App:
     def delete(self, number):
         self.store.delete(whole_number(number))
         return {}
+
+    # ---- your LinkedIn profile: read from your own file, changed by your own hand ----
+
+    def profile_view(self):
+        job = self.jobs.view()
+        mine = self.store.get("profile")
+        return {
+            "profile": mine, "repos": self.store.get("chosen", []),
+            "sections": [{"id": key, "name": name, "now": now} for key, name, now in profile.sections(mine)] if mine else [],
+            "better": self.store.get("profile_better", []), "why": self.store.get("profile_why", ""),
+            "skills": self.store.get("profile_skills"), "kept": self.store.get("skills_kept", []),
+            "job": job if job and job["kind"] == "profile" else None,
+        }
+
+    def add_profile_file(self, name, raw):
+        found = profile.read_file(name, raw)
+        self.store.set("profile", {**profile.EMPTY, **self.store.get("profile", {}), **found})
+        self.store.set("profile_better", [])
+        self.store.set("profile_skills", None)
+        return self.profile_view()
+
+    def forget_profile(self):
+        for name in ("profile", "profile_better", "profile_why", "profile_skills", "skills_kept"):
+            self.store.run("DELETE FROM settings WHERE name = ?", (name,))
+        self.store.run("DELETE FROM drafts WHERE kind = 'profile'")
+        return self.profile_view()
+
+    def improve_profile(self, repos):
+        mine, repos = self.store.get("profile"), self.clean_repos(repos)
+        if not mine:
+            raise ValueError("Give me your profile file first.")
+        if not repos:
+            raise ValueError("Pick at least one repo, so your real work can be used.")
+        self.refuse_private_words(profile.as_prompt(mine))
+        self.store.set("chosen", repos)
+
+        def work(job):
+            index, _ = self.look_at(repos, job.progress)
+            job.progress("Comparing your skills with your code")
+            self.store.set("profile_skills", profile.skills_report(mine["skills"], index))
+            job.progress("Writing better text")
+            better, why = profile.suggest(mine, {repo: self.folder(repo) for repo in repos}, self.brain("sonnet"))
+            self.store.set("profile_better", better)
+            self.store.set("profile_why", why)
+
+        self.jobs.start("profile", "profile", work)
+        return self.profile_view()
+
+    def check_section(self, section, which):
+        """Open one part, as it is now or as suggested, in the same checker as a post."""
+        view = self.profile_view()
+        if which == "better":
+            part = next((b for b in view["better"] if b["id"] == section), None)
+            text = part["text"] if part else ""
+        else:
+            part = next((s for s in view["sections"] if s["id"] == section), None)
+            text = part["now"] if part else ""
+        if not text:
+            raise ValueError("There is no text to check there.")
+        text = self.clean_text(text)
+        number = self.store.add_draft(text, self.store.get("chosen", []), kind="profile",
+                                      title=f"{part['name']} ({'suggested' if which == 'better' else 'as it is now'})",
+                                      ai_text=text if which == "better" else "")
+        return self.check(number)
+
+    def keep_skill(self, skill, keep):
+        mine = self.store.get("profile") or profile.EMPTY
+        if skill not in mine["skills"]:
+            raise ValueError("That skill is not in your profile file.")
+        kept = [s for s in self.store.get("skills_kept", []) if s != skill] + ([skill] if keep is True else [])
+        self.store.set("skills_kept", kept)
+        return self.profile_view()
 
     # ---- the exam: the checker's answers must never appear in here ----
 
