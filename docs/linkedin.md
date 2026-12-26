@@ -4,7 +4,7 @@ You do not need this. **Copy text** always works. These steps are for you to do;
 
 ## 1. Make your own LinkedIn app (once)
 
-1. Start Bellproof on the laptop and open the **LinkedIn** page. Keep it open: it shows an address you need in step 5.
+1. Start Bellproof on the laptop and open **Settings**, then **LinkedIn**. Keep it open: it shows an address you need in step 5.
 2. Open [linkedin.com/developers/apps](https://www.linkedin.com/developers/apps) and press **Create app**.
 3. Give it a name, for example "My post checker". LinkedIn asks for a Page. If you have none, pick the default Page for individual developers ([help](https://www.linkedin.com/help/linkedin/answer/a548360)). The link to a Page cannot be changed later.
 4. Open the **Products** tab. Add both:

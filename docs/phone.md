@@ -4,8 +4,8 @@ The laptop does the work (it runs Claude), so it must be on, awake, and have Bel
 
 ## At home
 
-1. On the laptop, open Bellproof and press **Phone**.
-2. Under "At home, on this Wi-Fi", press **Turn on**.
+1. On the laptop, open Bellproof, press **Settings** at the top right, then **Phone**.
+2. Press **Turn on** (with Tailscale installed it says **Turn on at home**).
 3. Windows may ask if Python may use the network. That is this app. See below.
 4. Scan the square code with your phone's camera and open the link.
 5. Press **Pair this phone**. The code works once and dies after 5 minutes or 5 wrong tries.
@@ -13,7 +13,7 @@ The laptop does the work (it runs Claude), so it must be on, awake, and have Bel
    - Android, Chrome: menu, then **Add to home screen**.
    - iPhone, Safari: **Share**, then **Add to Home Screen**.
 
-Next time: start Bellproof on the laptop, press **Phone**, then **Turn on**, and tap the icon. A paired phone stays paired for 30 days, as long as your laptop keeps the same address.
+Next time: start Bellproof on the laptop, open **Settings**, **Phone**, press **Turn on**, and tap the icon. A paired phone stays paired for 30 days, as long as your laptop keeps the same address.
 
 **What Windows asks**
 
@@ -35,7 +35,7 @@ Next time: start Bellproof on the laptop, press **Phone**, then **Turn on**, and
 
 1. Install Tailscale on the laptop and on the phone.
 2. Sign in to the same account on both.
-3. In Bellproof press **Phone**. Under "Anywhere, through Tailscale", press **Turn on** and pair as above.
+3. In Bellproof open **Settings**, then **Phone**. Press **Turn on with Tailscale** and pair as above.
 
 This address stays the same, so the home-screen icon keeps working. It works at home too.
 
@@ -43,4 +43,4 @@ Do not use Tailscale **Funnel**, and do not open a port on your router. Both wou
 
 ## If a phone is lost
 
-Press **Phone**, then **Forget** beside it.
+Open **Settings**, then **Phone**, and press **Forget** beside it.
