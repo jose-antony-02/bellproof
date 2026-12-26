@@ -55,7 +55,7 @@ python -m bellproof
    - **normal, amber mark**: too strong, or only you vouch for it
    - **thin, red mark**: nothing found, or the work says something else
 3. The panel walks you through what is left, one at a time: use the softer words, change it, take it out, or vouch for it yourself. After "Use these words" and "Take it out" it checks again by itself; sentences that did not change use their saved answers.
-4. Tap any sentence to see why, and **Show the line** for the evidence.
+4. Tap any sentence to see why, and **Show the line** for the evidence. A line with only links or hashtags has nothing to prove, so it does not block you. A hashtag for a technology your work does not show turns amber.
 5. The panel turns green only when every sentence is green. Then press **Approve**. Your yes counts for those exact words only. Any change needs a new check.
 6. Press **Copy text** and paste it into LinkedIn.
 
