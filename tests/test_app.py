@@ -10,8 +10,8 @@ GOOD = "It stores notes in SQLite. I enjoyed this."
 
 
 @pytest.fixture
-def app(tmp_path):
-    made = make_app(tmp_path, delay=0)
+def app(tmp_path, toy):
+    made = make_app(tmp_path, delay=0, toy=toy)
     yield made
     made.close()
 
@@ -115,11 +115,11 @@ def test_too_long_or_empty_is_refused(app):
         app.new_draft("Hi there.", ["../../etc"])
 
 
-def test_the_exam_never_shows_the_checkers_answer(tmp_path):
+def test_the_exam_never_shows_the_checkers_answer(tmp_path, toy):
     from bellproof import exam
     folder = tmp_path / "exam"
     exam.add_line(folder / "claims.jsonl", {"id": "c1", "repo": "someone/toy", "claim": "It keeps 40 notes", "half": "practice"})
-    app = make_app(tmp_path, delay=0)
+    app = make_app(tmp_path, delay=0, toy=toy)
     exam.add_line(app.data / "runs" / "claude-haiku.jsonl",
                   {"id": "c1", "fingerprint": exam.fingerprint("It keeps 40 notes"), "verdict": "not_found"})
     assert app.exam_list()["claims"] == [
