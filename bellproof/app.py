@@ -1,0 +1,273 @@
+"""What the buttons on the page do. No web code in here (that is server.py)."""
+
+import threading
+import time
+from pathlib import Path
+
+from . import backends, claims, exam, github, marking, review
+from .checker import Checker
+from .evidence import (RepoIndex, commit_sources, fetch_repo, head_of, parse_repo,
+                       read_text, tracked_files)
+from .jobs import Jobs
+from .store import Refused, Store
+
+DATA = Path("data")
+MAX_POST = 3000        # LinkedIn's limit for one post
+REFRESH_SECONDS = 600  # how old our copy of a repo may be before we ask GitHub again
+
+
+def whole_number(value):
+    if isinstance(value, bool) or not str(value).isdigit():
+        raise ValueError("That is not a valid number.")
+    return int(value)
+
+
+class App:
+    def __init__(self, data=DATA, exam_dir=exam.EXAM_DIR, make_backend=backends.make_backend,
+                 fetch=fetch_repo, list_repos=github.public_repos):
+        self.data = Path(data)
+        self.exam_dir = Path(exam_dir)
+        self.store = Store(self.data / "app.db")
+        self.jobs = Jobs()
+        self._make_backend = make_backend
+        self._fetch = fetch
+        self._list_repos = list_repos
+        self._fetched = {}   # repo -> when we last asked GitHub
+        self._indexes = {}   # (repo, version) list -> search index
+        self._caches = {}
+        self._files = threading.RLock()
+
+    def close(self):
+        self.jobs.wait(5)
+        for cache in self._caches.values():
+            cache.close()
+        self.store.close()
+
+    # ---- the AI and the repos ----
+
+    def brain(self, model="haiku"):
+        with self._files:
+            if model not in self._caches:
+                self._caches[model] = backends.Cached(
+                    self._make_backend("claude", model), self.data / "cache.db")
+            return self._caches[model]
+
+    def folder(self, repo):
+        """Our copy of a public repo, refreshed now and then."""
+        parse_repo(repo)
+        with self._files:
+            fresh = time.monotonic() - self._fetched.get(repo, -1e9) < REFRESH_SECONDS
+            root = self.data / "repos"
+            if fresh:
+                return self._fetch(repo, root=root)
+            try:
+                folder = self._fetch(repo, root=root, update=True)
+            except RuntimeError as error:
+                if not (root / repo / ".git").is_dir():
+                    raise RuntimeError(f"Could not get {repo} from GitHub. Is it public, and is the laptop online?") from error
+                folder = self._fetch(repo, root=root)  # offline: use the copy we have
+            self._fetched[repo] = time.monotonic()
+            return folder
+
+    def look_at(self, repos, progress):
+        """Search index and exact version of each repo."""
+        folders = {}
+        for number, repo in enumerate(repos):
+            progress(f"Getting {repo}", number, len(repos))
+            folders[repo] = self.folder(repo)
+        versions = {repo: head_of(folder) for repo, folder in folders.items()}
+        key = tuple(sorted(versions.items()))
+        if key not in self._indexes:
+            progress("Reading the files", 0, 0)
+            self._indexes = {key: RepoIndex.from_folders(folders)}  # keep one, they are big
+        return self._indexes[key], versions
+
+    def confirmed(self):
+        file = self.data / "confirmed.txt"
+        return [l for l in file.read_text(encoding="utf-8").splitlines() if l.strip()] if file.exists() else []
+
+    def check_against(self, text, repos, progress):
+        index, versions = self.look_at(repos, progress)
+        checker = Checker(index, self.brain(), repos, self.confirmed())
+        return review.check_text(text, checker, versions, progress)
+
+    # ---- settings ----
+
+    def about_repos(self):
+        return {"github": self.store.get("github", ""), "repos": self.store.get("repo_list", []),
+                "chosen": self.store.get("chosen", [])}
+
+    def set_github(self, name):
+        name = str(name).strip().removeprefix("https://github.com/").strip("/@")
+        found = self._list_repos(name)
+        self.store.set("github", name)
+        self.store.set("repo_list", found)
+        return self.about_repos()
+
+    def choose(self, repos):
+        self.store.set("chosen", self.clean_repos(repos))
+        return self.about_repos()
+
+    def clean_repos(self, repos):
+        if not isinstance(repos, list) or len(repos) > 10:
+            raise ValueError("Pick between 1 and 10 repos.")
+        for repo in repos:
+            parse_repo(str(repo))
+        return list(dict.fromkeys(str(r) for r in repos))
+
+    # ---- drafts ----
+
+    def clean_text(self, text):
+        text = str(text).replace("\r\n", "\n").strip()
+        if not text:
+            raise ValueError("Write or paste something first.")
+        if len(text) > MAX_POST:
+            raise ValueError(f"That is {len(text)} characters. LinkedIn allows {MAX_POST}.")
+        return text
+
+    def draft_view(self, number):
+        draft = self.store.draft(whole_number(number))
+        check, job = draft["check"], self.jobs.view()
+        sentences = check["sentences"] if check else [
+            {"start": s, "end": e, "claims": [], "light": "", "softer": ""} for s, e in claims.spans(draft["text"])]
+        return {
+            "id": draft["id"], "kind": draft["kind"], "title": draft["title"], "text": draft["text"],
+            "hash": draft["hash"], "repos": draft["repos"], "state": draft["state"],
+            "updated": draft["updated"], "posted_at": draft["posted_at"], "post_ref": draft["post_ref"],
+            "checked": bool(check), "light": check["light"] if check else "",
+            "sentences": [{**s, "text": draft["text"][s["start"]:s["end"]]} for s in sentences],
+            "stops": self.stops(draft), "cautions": self.cautions(draft),
+            "job": job if job and job["ref"] == draft["id"] else None,
+        }
+
+    def stops(self, draft):
+        """Plain reasons why this may not be approved yet."""
+        if not draft["check"]:
+            return ["It has not been checked yet."]
+        reds = sum(s["light"] == review.STOP for s in draft["check"]["sentences"])
+        return [f"{reds} sentence{'s' if reds > 1 else ''} on red."] if reds else []
+
+    def cautions(self, draft):
+        return sum(s["light"] == review.CAUTION for s in draft["check"]["sentences"]) if draft["check"] else 0
+
+    def new_draft(self, text, repos):
+        repos = self.clean_repos(repos)
+        number = self.store.add_draft(self.clean_text(text), repos)
+        if repos:
+            self.store.set("chosen", repos)
+        return self.draft_view(number)
+
+    def edit(self, number, text, seen, repos=None):
+        draft = self.store.draft(whole_number(number))
+        self.store.edit(draft["id"], self.clean_text(text),
+                        draft["repos"] if repos is None else self.clean_repos(repos), str(seen))
+        return self.draft_view(number)
+
+    def check(self, number):
+        draft = self.store.draft(whole_number(number))
+        if draft["state"] not in ("held", "approved", "rejected"):
+            raise Refused("This post is finished. Start a new one.")
+        if not draft["repos"]:
+            raise ValueError("Pick at least one repo to check against.")
+
+        def work(job):
+            check = self.check_against(draft["text"], draft["repos"], job.progress)
+            if not self.store.save_check(draft["id"], draft["text"], draft["repos"], check):
+                raise ValueError("You changed the text while it was being checked. Check it again.")
+
+        self.jobs.start("check", draft["id"], work)
+        return self.draft_view(number)
+
+    def use_softer(self, number, start, seen):
+        """Swap one sentence for its softer wording. The new text needs a new check."""
+        draft = self.store.draft(whole_number(number))
+        if draft["text"] != seen or not draft["check"]:
+            raise Refused("The text changed. Check it again first.")
+        for sentence in draft["check"]["sentences"]:
+            if sentence["start"] == start and sentence["softer"]:
+                text = draft["text"][:start] + sentence["softer"] + draft["text"][sentence["end"]:]
+                return self.edit(number, text, seen)
+        raise ValueError("There is no softer wording for that sentence.")
+
+    def confirm(self, number, claim, seen_hash):
+        draft = self.store.draft(whole_number(number))
+        if not draft["check"] or draft["hash"] != seen_hash:
+            raise Refused("The text changed. Check it again first.")
+        check = review.confirm(draft["check"], claim)
+        if claim not in self.confirmed():
+            with (self.data / "confirmed.txt").open("a", encoding="utf-8", newline="\n") as out:
+                out.write(" ".join(claim.split()) + "\n")
+        self.store.save_check(draft["id"], draft["text"], draft["repos"], check)
+        return self.draft_view(number)
+
+    def approve(self, number, seen_hash, cautions_ok=False):
+        draft = self.store.draft(whole_number(number))
+        stops = self.stops(draft)
+        if stops:
+            raise Refused("Not yet: " + " ".join(stops))
+        if self.cautions(draft) and cautions_ok is not True:
+            raise Refused("Some sentences are on amber. Say yes to them first.")
+        self.store.approve(draft["id"], str(seen_hash))
+        return self.draft_view(number)
+
+    def reject(self, number):
+        self.store.reject(whole_number(number))
+        return self.draft_view(number)
+
+    def mark_posted(self, number):
+        self.store.mark_posted(whole_number(number))
+        return self.draft_view(number)
+
+    def delete(self, number):
+        self.store.delete(whole_number(number))
+        return {}
+
+    # ---- the exam: the checker's answers must never appear in here ----
+
+    @property
+    def answers_file(self):
+        return self.exam_dir / "answers.jsonl"
+
+    def exam_list(self):
+        every = exam.load_claims(self.exam_dir)
+        done = exam.load_latest(self.answers_file, every, "claim")
+        return {"claims": [
+            {"id": c["id"], "repo": c["repo"], "claim": c["claim"],
+             "answer": done.get(c["id"], {}).get("answer", ""),
+             "evidence": done.get(c["id"], {}).get("evidence", "")} for c in every]}
+
+    def exam_claim(self, claim_id):
+        found = next((c for c in exam.load_claims(self.exam_dir) if c["id"] == claim_id), None)
+        if not found:
+            raise KeyError("That question does not exist.")
+        return found
+
+    def exam_places(self, claim_id):
+        folder = self.folder(self.exam_claim(claim_id)["repo"])
+        return {"files": tracked_files(folder),
+                "commits": [{"ref": c.ref, "text": c.text.splitlines()[0][:140]} for c in commit_sources(folder)]}
+
+    def exam_search(self, claim_id, words):
+        words = str(words).strip()
+        if len(words) < 2:
+            raise ValueError("Type at least 2 letters to search.")
+        return {"hits": marking.find(self.folder(self.exam_claim(claim_id)["repo"]), words)[:60]}
+
+    def exam_file(self, claim_id, path):
+        folder = self.folder(self.exam_claim(claim_id)["repo"])
+        if path not in tracked_files(folder):
+            raise KeyError("No such file in this repo.")
+        text = read_text(folder / path)
+        return {"path": path, "text": "This file cannot be shown here." if text is None else text}
+
+    def exam_answer(self, claim_id, answer, evidence=""):
+        claim = self.exam_claim(claim_id)
+        if answer not in exam.ANSWERS:
+            raise ValueError("Pick one of the five answers.")
+        if evidence:
+            places = self.exam_places(claim_id)
+            if evidence not in places["files"] and evidence not in [c["ref"] for c in places["commits"]]:
+                raise ValueError("That file or commit is not in this repo.")
+        with self._files:
+            marking.save_answer(self.answers_file, claim, answer, evidence)
+        return self.exam_list()
