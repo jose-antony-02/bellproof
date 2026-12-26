@@ -36,6 +36,19 @@ LANGUAGE_BY_SUFFIX = {
 }
 
 
+LINK = re.compile(r"(?:https?://|www\.)\S+|\b[\w-]+(?:\.[\w-]+)*\.(?:com|org|net|io|dev|app)/\S*", re.I)
+
+
+def without_links(text):
+    """A web address is full of numbers and names that claim nothing."""
+    return LINK.sub(" ", text)
+
+
+def version_end(word):
+    """`sqlite3` in the code shows SQLite. Short words are left alone: `c1` does not show C."""
+    return r"\d*" if len(word) >= 4 and word[-1].isalpha() else ""
+
+
 def squash(text):
     """Lower-noise form: one space between words."""
     return " ".join(text.split())
@@ -50,7 +63,8 @@ def quote_in(quote, text):
 
 
 def numbers(text):
-    text = re.sub(r"(?<=\d),(?=\d{3}\b)", "", text.lower())
+    text = re.sub(r"\d\ufe0f?\u20e3", "", text.lower())  # 1️⃣ is a bullet
+    text = re.sub(r"(?<=\d),(?=\d{3}\b)", "", text)
     found = set(re.findall(r"\d+(?:\.\d+)*", text))
     found.update(
         value for word, value in WORD_NUMBERS.items()
@@ -99,12 +113,12 @@ def languages(paths):
 
 
 def missing_numbers(claim, cited_text):
-    return sorted(numbers(claim) - numbers(cited_text))
+    return sorted(numbers(without_links(claim)) - numbers(cited_text))
 
 
 def missing_names(claim, evidence_text):
     haystack = evidence_text.lower()
     return sorted(
-        name for name in names(claim)
-        if not re.search(rf"(?<![a-z0-9]){re.escape(name.lower())}(?:s|es)?(?![a-z0-9])", haystack)
+        name for name in names(without_links(claim))
+        if not re.search(rf"(?<![a-z0-9]){re.escape(name.lower())}(?:s|es|{version_end(name)})(?![a-z0-9])", haystack)
     )

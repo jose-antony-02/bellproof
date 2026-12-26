@@ -19,3 +19,20 @@ def test_names():
     assert facts.names("Every note is saved.") == set()
     assert facts.missing_names("It uses Redis", "import sqlite3") == ["Redis"]
     assert facts.missing_names("Written in Python", facts.languages(["a.py"])) == []
+
+
+def test_a_web_address_claims_nothing():
+    claim = "Echo is at https://github.com/some-one-02/Echo-Reminders"
+    assert facts.missing_numbers(claim, "") == []
+    assert facts.missing_names("The code is on www.example.com/BigCorp", "") == []
+    assert facts.missing_numbers("It has 40 users, see https://example.com/7", "") == ["40"]
+
+
+def test_emoji_numbers_are_bullets():
+    assert facts.numbers("1️⃣ Test 40 notes") == {"40"}
+
+
+def test_a_version_number_does_not_hide_a_name():
+    assert facts.missing_names("It uses SQLite", "import sqlite3") == []
+    assert facts.missing_names("It uses SQLite", "import mysqlite3") == ["SQLite"]
+    assert facts.missing_names("It uses AWS", "aws2go") == ["AWS"]

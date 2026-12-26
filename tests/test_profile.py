@@ -146,3 +146,8 @@ def test_the_file_arrives_through_the_page(server, laptop):
     phone.token = phone.ask("GET", "/api/me")[1]["token"]
     assert phone.ask("POST", "/api/profile/file?name=x.zip", {})[0] == 403
     assert phone.ask("GET", "/api/profile")[1]["profile"]["headline"] == "Data analyst"
+
+
+def test_sqlite3_in_the_code_shows_sqlite(index):
+    assert profile.skills_report(["SQLite"], index)["rows"][0]["ref"].startswith("app.py")
+    assert "SQLite" in profile.skills_report([], index)["extra"]

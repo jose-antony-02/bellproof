@@ -180,7 +180,7 @@ def suggest(profile, folders, backend):
 # ---- skills: plain code, no AI ------------------------------------------------------
 
 def mentions(word, text):
-    return re.search(rf"(?<![\w]){re.escape(word)}(?![\w])", text, re.I)
+    return re.search(rf"(?<![\w]){re.escape(word)}{facts.version_end(word)}(?![\w])", text, re.I)
 
 
 def show_name(word):
@@ -200,5 +200,5 @@ def skills_report(skills, index):
     listed = " ".join(skills)
     extra = [w for w in sorted(facts.KNOWN_TECH | in_files)
              if w not in NOT_SKILLS and not mentions(w, listed) and not mentions(show_name(w), listed)
-             and (w in in_files or any(re.search(rf"^\s*(import|from)\s+{w}\b|^{w}\s*[=<>~]=", s.text, re.M) for s in code))]
+             and (w in in_files or any(re.search(rf"^\s*(import|from)\s+{w}{facts.version_end(w)}\b|^{w}\s*[=<>~]=", s.text, re.M) for s in code))]
     return {"rows": rows, "extra": [show_name(w) for w in extra]}
