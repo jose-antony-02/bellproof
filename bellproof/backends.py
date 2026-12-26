@@ -7,6 +7,7 @@ import shutil
 import sqlite3
 import subprocess
 import tempfile
+import threading
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -17,6 +18,14 @@ TIMEOUT_SECONDS = 600
 
 class BackendError(Exception):
     """The AI could not give a usable answer."""
+
+
+class ClaudeMissing(BackendError):
+    """The `claude` program is not installed."""
+
+
+class NotSignedIn(BackendError):
+    """Claude Code is installed but nobody is signed in."""
 
 
 class Pause(Exception):
@@ -96,7 +105,7 @@ class ClaudeCLI:
                     encoding="utf-8", errors="replace", timeout=TIMEOUT_SECONDS,
                 )
             except FileNotFoundError:
-                raise BackendError("The `claude` program was not found. Install Claude Code.")
+                raise ClaudeMissing("The `claude` program was not found. Install Claude Code.")
             except subprocess.TimeoutExpired:
                 raise BackendError("Claude took too long to answer.")
         try:
@@ -108,6 +117,8 @@ class ClaudeCLI:
             status = (reply or {}).get("api_error_status")
             if status == 429 or any(w in said.lower() for w in ("usage limit", "rate limit", "hit your", "limit reached")):
                 raise Pause(f"Claude says you hit a limit: {said}")
+            if status == 401 or any(w in said.lower() for w in ("not logged in", "/login", "oauth token")):
+                raise NotSignedIn(f"Claude Code is not signed in: {said}")
             raise BackendError(f"Claude failed: {said}")
         return parse_answer(reply.get("structured_output"), schema)
 
@@ -165,21 +176,23 @@ class Cached:
         self.batch = batch
         self.new_calls = 0
         Path(path).parent.mkdir(parents=True, exist_ok=True)
-        self._db = sqlite3.connect(path)
+        self._lock = threading.Lock()  # several checks may run side by side
+        self._db = sqlite3.connect(path, check_same_thread=False)
         self._db.execute("CREATE TABLE IF NOT EXISTS answers (key TEXT PRIMARY KEY, value TEXT)")
 
     def ask(self, system, prompt, schema):
         key = hashlib.sha256(json.dumps(
             [self.name, self.model, system, prompt, schema], sort_keys=True,
         ).encode()).hexdigest()
-        row = self._db.execute("SELECT value FROM answers WHERE key = ?", (key,)).fetchone()
-        if row:
-            return json.loads(row[0])
-        if self.batch is not None and self.new_calls >= self.batch:
-            raise Pause(f"Batch of {self.batch} AI calls is done.")
-        self.new_calls += 1
+        with self._lock:
+            row = self._db.execute("SELECT value FROM answers WHERE key = ?", (key,)).fetchone()
+            if row:
+                return json.loads(row[0])
+            if self.batch is not None and self.new_calls >= self.batch:
+                raise Pause(f"Batch of {self.batch} AI calls is done.")
+            self.new_calls += 1
         answer = self.backend.ask(system, prompt, schema)
-        with self._db:
+        with self._lock, self._db:
             self._db.execute("INSERT OR REPLACE INTO answers VALUES (?, ?)", (key, json.dumps(answer)))
         return answer
 

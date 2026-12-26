@@ -13,3 +13,6 @@ pythonpath = ["."]
 
 [tool.setuptools]
 packages = ["bellproof"]
+
+[tool.setuptools.package-data]
+bellproof = ["web/*"]

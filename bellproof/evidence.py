@@ -1,10 +1,11 @@
 """Get public repos and find the pieces that talk about a claim (keyword search)."""
 
 import math
+import os
 import re
 import subprocess
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 REPO_ROOT = Path("data") / "repos"
@@ -35,6 +36,7 @@ class Source:
     path: str  # "src/app.py", "commit 1a2b3c4", ""
     kind: str  # code, test, docs, commit, files
     text: str
+    repo: str = ""  # "owner/name" it came from
 
 
 def parse_repo(spec):
@@ -46,12 +48,15 @@ def parse_repo(spec):
 
 
 def _git(*args, cwd=None):
+    # No saved sign-in is used and nothing may ask for one, so a private repo
+    # cannot be fetched by accident.
+    quiet = {"GIT_TERMINAL_PROMPT": "0", "GCM_INTERACTIVE": "never", "GIT_ASKPASS": ""}
     done = subprocess.run(
-        ["git", *args], cwd=cwd, capture_output=True, text=True,
-        encoding="utf-8", errors="replace",
+        ["git", "-c", "credential.helper=", *args], cwd=cwd, capture_output=True, text=True,
+        encoding="utf-8", errors="replace", stdin=subprocess.DEVNULL, env={**os.environ, **quiet},
     )
     if done.returncode != 0:
-        raise RuntimeError(f"git {args[0]} failed: {done.stderr.strip()}")
+        raise RuntimeError(f"git {next(a for a in args if not a.startswith('-'))} failed: {done.stderr.strip()}")
     return done.stdout
 
 
@@ -65,6 +70,11 @@ def fetch_repo(spec, root=REPO_ROOT, update=False):
     elif update:
         _git("pull", "--quiet", "--ff-only", cwd=folder)
     return folder
+
+
+def head_of(folder):
+    """The exact version we looked at, so links keep pointing at the same lines."""
+    return _git("rev-parse", "HEAD", cwd=folder).strip()
 
 
 def kind_of(path):
@@ -158,8 +168,8 @@ class RepoIndex:
                     continue
                 text = read_text(file)
                 if text is not None:
-                    sources.extend(chunk_file(prefix + path, text))
-            sources.extend(commit_sources(folder))
+                    sources.extend(replace(s, repo=spec) for s in chunk_file(prefix + path, text))
+            sources.extend(replace(s, repo=spec) for s in commit_sources(folder))
         return cls(sources, listing)
 
     def _score(self, query, i):
