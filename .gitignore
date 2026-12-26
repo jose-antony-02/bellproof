@@ -1,0 +1,10 @@
+# Personal files and keys never go to GitHub
+data/
+*.pdf
+*.zip
+.env
+.env.*
+*.db
+
+__pycache__/
+.venv/
