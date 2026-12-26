@@ -54,6 +54,8 @@ class Result:
     strength: str = ""   # what kind of thing backs it: test, code, commit, docs, files
     softer: str = ""
     ai_verdict: str = ""
+    repo: str = ""       # which repo the quote is from
+    path: str = ""
     searched: list = field(default_factory=list)  # paths found by search, best first
 
 
@@ -89,6 +91,7 @@ def gate(claim, answer, sources, context):
             result.reason = "The AI's quote is not in the evidence."
             return result
         result.quote, result.ref, result.strength = answer["quote"], source.ref, source.kind
+        result.repo, result.path = source.repo, source.path
         if verdict == TOO_STRONG:
             result.softer = answer["softer"]
 
