@@ -482,15 +482,33 @@ async function draftPage(here, number) {
   const start = async () => { await change("check", {}); draw(); };
   // Any change needs a new check. Sentences that stayed the same use their saved answers.
   const changed = async (path, body, said) => { await change(path, body); draw(); toast(said); await start(); };
+  // What you typed but did not save yet. It waits here when you look at another page.
+  const unsaved = {
+    name: `edit-${number}`,
+    get() { try { const old = JSON.parse(sessionStorage.getItem(this.name)); return old && old.from === draft.text ? old.text : null; } catch { return null; } },
+    set(text) { sessionStorage.setItem(this.name, JSON.stringify({ from: draft.text, text })); },
+    clear() { sessionStorage.removeItem(this.name); },
+  };
   const edit = () => { mode = "edit"; draw(); leftBox.querySelector("textarea").focus(); };
+  // Opens the text with this sentence selected, so you can type over it.
+  const editAt = s => () => {
+    const from = letters().slice(0, s.start).join("").length, box = (edit(), editor.box);
+    if (box.value !== draft.text) return;
+    box.setSelectionRange(from, from + s.text.length);
+    // The box is as tall as its text, so the page has to scroll to the right part itself.
+    leftBox.scrollTop = Math.max(0, box.offsetTop + box.offsetHeight * from / (box.value.length || 1) - leftBox.clientHeight / 3);
+  };
   const pick = i => () => { picked = i; view.classList.remove("folded"); draw(); };
   const next = () => { picked = null; draw(); };
 
   const letters = () => Array.from(draft.text);  // places are counted in whole signs, so an emoji is one
   const without = s => {
     const all = letters();
-    const before = all.slice(0, s.start).join("").replace(/(^|\n)[ \t•-]+$/, "$1").replace(/[ \t]+$/, "");
+    let before = all.slice(0, s.start).join("");
     const after = all.slice(s.end).join("").replace(/^[ \t]+/, "");
+    // The bullet or list number goes too, unless there is more on that line.
+    before = !after || after.startsWith("\n") ? before.replace(/(^|\n)[ \t•*→▪–—-]*(?:\d{1,2}[.)][ \t]+)?$/, "$1") : before;
+    before = before.replace(/[ \t]+$/, "");
     const gap = before && !before.endsWith("\n") && after && !after.startsWith("\n") ? " " : "";
     return (before + gap + after).replace(/\n{3,}/g, "\n\n").trim();
   };
@@ -553,16 +571,16 @@ async function draftPage(here, number) {
     const acts = [];
     if (open && s.light !== "go") {
       const several = draft.sentences.length > 1;
-      const drop = [several ? "Take it out" : "Change it", several ? () => changed("edit", { text: without(s), seen: draft.text }, "Taken out. Checking the rest again.") : edit];
+      const drop = [several ? "Take it out" : "Change it", several ? () => changed("edit", { text: without(s), seen: draft.text }, "Taken out. Checking the rest again.") : editAt(s)];
       const keep = async () => { kept.add(s.text); next(); };
       if (s.softer) {
         acts.push(big("Use these words", () => changed("softer", { start: s.start, seen: draft.text }, "Swapped. Checking it again.")),
           s.light === "stop" ? button(...drop) : button("Keep mine", keep));
-      } else if (worst.verdict === "blank") acts.push(big("Write it", edit), several ? button(...drop) : null);
-      else if (s.light === "stop" && !lone) acts.push(big("Change it", edit), several ? button(...drop) : null);
-      else if (s.light === "stop") acts.push(big(...drop), worst.verdict === "not_found" ? button("It is true, I vouch for it", vouch(worst)) : several ? button("Change it", edit) : null);
-      else if (worst.verdict === "ai_opinion") acts.push(big("Yes, I think so too", keep), button("Change it", edit));
-      else if (["too_strong", "odd_tag", "ai_link"].includes(worst.verdict)) acts.push(big("Change it", edit), button("Keep mine", keep));
+      } else if (worst.verdict === "blank") acts.push(big("Write it", editAt(s)), several ? button(...drop) : null);
+      else if (s.light === "stop" && !lone) acts.push(big("Change it", editAt(s)), several ? button(...drop) : null);
+      else if (s.light === "stop") acts.push(big(...drop), worst.verdict === "not_found" ? button("It is true, I vouch for it", vouch(worst)) : several ? button("Change it", editAt(s)) : null);
+      else if (worst.verdict === "ai_opinion") acts.push(big("Yes, I think so too", keep), button("Change it", editAt(s)));
+      else if (["too_strong", "odd_tag", "ai_link"].includes(worst.verdict)) acts.push(big("Change it", editAt(s)), button("Keep mine", keep));
     }
     if (picked !== null && !(left.length && left[0] === i)) acts.push(button(open && left.length ? "Go to what is left" : "Back", next));
     return sheet(steps(), title, body, acts);
@@ -577,8 +595,9 @@ async function draftPage(here, number) {
     if (mode === "edit") {
       return repoSheet(editor.picker, "Changing your text", "Look for proof in", "Save and check", async () => {
         await change("edit", { text: editor.box.value, seen: draft.text, repos: editor.picker.need() });
+        unsaved.clear();
         await start();
-      }, { second: button("Cancel", () => { mode = ""; draw(); }) });
+      }, { second: button("Cancel", () => { unsaved.clear(); mode = ""; draw(); }) });
     }
     if (picked !== null && draft.sentences[picked]?.claims.length) return about1(picked);
     if (draft.state === "posted") {
@@ -637,7 +656,7 @@ async function draftPage(here, number) {
   const draw = () => {
     if (!here()) return;
     if (mode === "edit" && drawnMode !== "edit") {
-      const { box, count } = writing(draft.text, "Your post", "");
+      const { box, count } = writing(unsaved.get() ?? draft.text, "Your post", "", text => unsaved.set(text));
       editor = { box, count, picker: null };
       editor.picker = repoPicker(about, draft.repos, () => { if (editor.picker) draw(); });
     }
@@ -656,6 +675,10 @@ async function draftPage(here, number) {
   };
 
   markTab(isPost() ? "#/" : "#/profile");
+  if (unsaved.get() !== null && !running() && !done()) {
+    mode = "edit";
+    toast("Your changes are still here. They are not saved yet.");
+  }
   draw();
   while (here()) {
     await sleep(900);
