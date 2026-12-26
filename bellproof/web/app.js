@@ -5,7 +5,7 @@ const view = document.getElementById("view");
 let pageToken = "", me = null, visit = 0;
 
 const ON_LAPTOP = location.hostname === "127.0.0.1";
-const TABS = [["#/ideas", "Ideas"], ["#/", "Write"], ["#/exam", "Exam"], ...(ON_LAPTOP ? [["#/phone", "Phone"], ["#/linkedin", "LinkedIn"]] : [])];
+const TABS = [["#/ideas", "Ideas"], ["#/", "Write"], ["#/profile", "Profile"], ["#/exam", "Exam"], ...(ON_LAPTOP ? [["#/phone", "Phone"], ["#/linkedin", "LinkedIn"]] : [])];
 
 // ---- small helpers ----------------------------------------------------------
 
@@ -132,15 +132,23 @@ const PAGES = [
   [/^#\/$/, writePage],
   [/^#\/ideas$/, ideasPage],
   [/^#\/draft\/(\d+)$/, draftPage],
+  [/^#\/profile$/, profilePage],
   [/^#\/exam$/, examPage],
   ...(ON_LAPTOP ? [[/^#\/phone$/, phonePage], [/^#\/linkedin$/, linkedinPage]] : []),
 ];
+
+function markTab(hash) {
+  for (const tab of document.querySelectorAll("#tabs a")) {
+    if (tab.getAttribute("href") === hash) tab.setAttribute("aria-current", "page"); else tab.removeAttribute("aria-current");
+  }
+}
 
 async function go() {
   const mine = ++visit;  // stops an old page's polling when you leave it
   const hash = location.hash || "#/";
   document.getElementById("tabs").replaceChildren(...TABS.map(([to, name]) =>
-    h("a", { href: to, "aria-current": hash === to || (to === "#/" && hash.startsWith("#/draft")) ? "page" : null }, name)));
+    h("a", { href: to }, name)));
+  markTab(hash);
   for (const [pattern, page] of PAGES) {
     const match = hash.match(pattern);
     if (!match) continue;
@@ -357,6 +365,8 @@ async function draftPage(here, number) {
 
   const start = async () => { draft = await api(`/api/drafts/${number}/check`, {}); redraw(draft); };
 
+  const isPost = () => draft.kind === "post";
+
   const redraw = next => {
     if (!here()) return;
     if (next) { draft = next; editing = asking = posting = false; }
@@ -370,7 +380,7 @@ async function draftPage(here, number) {
         button("Stop", async () => { await api("/api/job/stop", {}); toast("Stopping after the current sentence."); }, "small"))
       : board(light, title, h("span", {}, line));
     show(
-      h("a", { href: "#/" }, "← All posts"),
+      isPost() ? h("a", { href: "#/" }, "← All posts") : h("a", { href: "#/profile" }, "← Your profile"),
       draft.title ? h("h1", {}, draft.title) : null,
       draft.ai && !done ? h("p", { class: "lead" }, "The AI wrote the first draft. Make it sound like you before you say yes.") : null,
       top,
@@ -381,7 +391,7 @@ async function draftPage(here, number) {
       draft.state === "approved" ? approvedNote() : null,
       draft.state === "rejected" ? h("div", { class: "note stop" }, h("p", {}, "Rejected. Nothing leaves this app."),
         h("div", { class: "row" }, button("Delete it for good", removeDraft, "bad"))) : null,
-      draft.state === "posted" ? h("div", { class: "note go" }, h("p", {}, `Posted on ${new Date(draft.posted_at).toLocaleString()}.`),
+      draft.state === "posted" ? h("div", { class: "note go" }, h("p", {}, `${isPost() ? "Posted" : "Pasted"} on ${new Date(draft.posted_at).toLocaleString()}.`),
         h("div", { class: "row" }, button("Copy text", copy), draft.post_url ? outside(draft.post_url, "See it on LinkedIn") : null)) : null,
       draft.state === "posting" ? h("div", { class: "note caution" }, h("p", {}, "Sending it to LinkedIn. This happens once."), button("Reload", go)) : null,
       draft.state === "unsure" ? h("div", { class: "note caution" },
@@ -416,7 +426,7 @@ async function draftPage(here, number) {
     toast(await copyText(draft.text) ? "Copied. Paste it into LinkedIn." : "This browser did not allow copying. Press Edit and copy the text by hand.");
   };
 
-  const removeDraft = async () => { await api(`/api/drafts/${number}/delete`, {}); location.hash = "#/"; };
+  const removeDraft = async () => { await api(`/api/drafts/${number}/delete`, {}); location.hash = isPost() ? "#/" : "#/profile"; };
 
   const settle = async there => redraw(await api(`/api/drafts/${number}/settle`, { is_there: there }));
 
@@ -426,7 +436,7 @@ async function draftPage(here, number) {
   };
 
   const postPart = () => {
-    if (!linkedin.connected) return null;
+    if (!linkedin.connected || !isPost()) return null;
     if (!posting) return button("Post to LinkedIn", () => { posting = true; redraw(); view.querySelector(".sure").scrollIntoView({ block: "center" }); }, "main");
     return h("div", { class: "sure" }, h("p", {}, `This goes out now as ${linkedin.name || "you"}, once. Who may see it?`),
       h("div", { class: "row" }, button("Post for everyone", postNow("PUBLIC"), "main"),
@@ -436,10 +446,11 @@ async function draftPage(here, number) {
   const approvedNote = () => h("div", { class: "note go" },
     h("p", {}, "You said yes to exactly these words. Any change takes the yes away."),
     postPart(),
-    h("div", { class: "row" }, button("Copy text", copy, linkedin.connected ? "" : "main"), outside("https://www.linkedin.com/feed/", "Open LinkedIn")),
-    h("div", { class: "row" }, button("I posted it", async () => {
+    h("div", { class: "row" }, button("Copy text", copy, linkedin.connected && isPost() ? "" : "main"),
+      isPost() ? outside("https://www.linkedin.com/feed/", "Open LinkedIn") : outside("https://www.linkedin.com/in/me/", "Open my profile")),
+    h("div", { class: "row" }, button(isPost() ? "I posted it" : "I pasted it", async () => {
       redraw(await api(`/api/drafts/${number}/posted`, {}));
-      toast("Saved in your list as posted.");
+      toast(isPost() ? "Saved in your list as posted." : "Noted.");
     }, "small")));
 
   const editor = () => {
@@ -459,6 +470,7 @@ async function draftPage(here, number) {
   const about = await api("/api/repos");
   linkedin = await api("/api/linkedin");
   draft = await api(`/api/drafts/${number}`);
+  markTab(isPost() ? "#/" : "#/profile");
   redraw();
   while (here()) {
     await sleep(900);
@@ -565,6 +577,106 @@ async function examPage(here) {
         h("div", { class: file.line === i + 1 ? "hit" : null }, h("i", {}, String(i + 1)), line || " ")))] : null);
   };
   draw();
+}
+
+// ---- your profile ---------------------------------------------------------------------------
+
+async function profilePage(here) {
+  const about = await api("/api/repos");
+  let now = await api("/api/profile");
+  const picker = repoPicker(about);
+  const status = h("div", {}), body = h("div", { class: "parts" });
+  const better = id => now.better.find(b => b.id === id);
+
+  const file = h("input", { type: "file", id: "file", accept: ".zip,.csv,.pdf" });
+  file.addEventListener("change", act(async () => {
+    const one = file.files[0];
+    if (!one) return;
+    let reply;
+    try {
+      reply = await fetch(`/api/profile/file?name=${encodeURIComponent(one.name)}`, {
+        method: "POST", body: one, headers: { "Content-Type": "application/octet-stream", "X-Bellproof": pageToken } });
+    } catch { throw new Problem("The file could not be read.", 0); }
+    const data = await reply.json().catch(() => ({}));
+    file.value = "";
+    if (!reply.ok) throw new Problem(data.message || "The file could not be read.", reply.status);
+    now = data;
+    draw();
+    toast("Read. Only your profile text was kept.");
+  }));
+
+  const check = (section, which) => async () => {
+    const draft = await api("/api/profile/check", { section, which });
+    location.hash = `#/draft/${draft.id}`;
+  };
+
+  const part = s => {
+    const b = better(s.id);
+    return h("section", { class: "part" }, h("h2", {}, s.name), h("div", { class: "two" },
+      h("div", { class: "note" }, h("p", { class: "label" }, "Now"), h("p", { class: "text" }, s.now || "Not in your file."),
+        s.now ? button("Check this", check(s.id, "now"), "small") : null),
+      b ? h("div", { class: "note hint" }, h("p", { class: "label" }, "Suggested by the AI, not checked yet"), h("p", { class: "text" }, b.text),
+        b.numbers.length ? h("p", { class: "warn" }, `These numbers are in neither your profile nor your code: ${b.numbers.join(", ")}`) : null,
+        button("Check and use this", check(s.id, "better"), "small")) : null));
+  };
+
+  const skills = () => {
+    const report = now.skills;
+    if (!report) return null;
+    const none = report.rows.filter(r => !r.ref), kept = r => now.kept.includes(r.skill);
+    return h("section", { class: "part" }, h("h2", {}, "Skills"),
+      h("p", { class: "quiet" }, "Your public code cannot show office work. You decide about those."),
+      h("ul", { class: "list skills" }, report.rows.map(r => h("li", { class: r.ref ? "go" : kept(r) ? "caution" : "stop" },
+        h("div", { class: "lamp", role: "img", "aria-label": r.ref ? "GO" : kept(r) ? "CAUTION" : "STOP" }, r.ref ? "✓" : kept(r) ? "!" : "✕"),
+        h("div", {}, h("b", {}, r.skill), h("span", { class: "quiet" }, r.ref ? `Seen in ${r.ref}` : kept(r) ? "You vouch for it" : "Nothing in the public code you picked")),
+        r.ref ? null : button(kept(r) ? "Undo" : "I vouch for it", async () => { now = await api("/api/profile/skill", { skill: r.skill, keep: !kept(r) }); draw(); }, "small")))),
+      !report.rows.length ? h("p", {}, "There are no skills in your file.") : null,
+      none.length ? null : h("p", {}, "Every listed skill shows up in your code."),
+      report.extra.length ? h("div", { class: "note" }, h("p", {}, `Your code also shows: ${report.extra.join(", ")}.`),
+        h("p", { class: "quiet" }, "Add one only if you can talk about it in an interview.")) : null);
+  };
+
+  const draw = () => {
+    if (!here()) return;
+    const job = now.job, running = job && job.state === "running";
+    status.replaceChildren(...[
+      running ? board("", "WORKING", h("div", {}, `${job.step}…`, h("progress", {})),
+        button("Stop", async () => { await api("/api/job/stop", {}); toast("Stopping after this step."); }, "small")) : null,
+      job && job.state === "failed" ? h("div", { class: `note ${job.error === "limit" ? "caution" : "stop"}` }, h("p", {}, job.message)) : null,
+    ].filter(Boolean));
+    body.replaceChildren(...[
+      now.profile ? [
+        now.why && now.better.length ? h("p", { class: "lead" }, now.why) : null,
+        now.sections.map(part), skills(),
+        h("div", { class: "note" }, h("p", {}, "Bellproof cannot change your LinkedIn. You copy what you like and paste it there yourself."),
+          button("Delete my profile data from this app", async () => { now = await api("/api/profile/forget", {}); draw(); toast("Deleted from this laptop."); }, "small bad")),
+      ] : null].flat(Infinity).filter(Boolean));
+    steps.open = !now.profile;
+    improve.hidden = !now.profile;
+  };
+
+  const steps = h("details", { class: "note" }, h("summary", {}, "Give me your profile file"),
+    h("ol", {},
+      h("li", {}, "On LinkedIn: Settings & Privacy, Data privacy, ", outside("https://www.linkedin.com/help/linkedin/answer/a1339364", "Download your data"), "."),
+      h("li", {}, "Pick only the profile parts: Profile, Positions, Skills, Projects. Not messages."),
+      h("li", {}, "LinkedIn mails you when the file is ready, often after about 10 minutes. Download the zip."),
+      h("li", {}, "Pick that zip here.")),
+    ON_LAPTOP ? [h("label", { for: "file" }, "The zip, one of its CSV files, or your profile saved as PDF"), file]
+      : h("p", {}, "Choosing the file works on the laptop only."),
+    h("p", { class: "quiet" }, "Only headline, About, jobs, projects and skills are read. Messages, contacts, address and birthday are never opened or kept."));
+
+  const improve = h("div", { class: "improve" }, picker.box,
+    h("p", { class: "quiet" }, "This sends your headline, About, jobs, projects and skills to Claude, together with public code."),
+    button("Suggest better text", async () => { now = await api("/api/profile/better", { repos: picker.picked() }); draw(); status.scrollIntoView({ block: "center" }); }, "main"));
+
+  show(h("h1", {}, "Your profile, with evidence"), steps, improve, status, body);
+  draw();
+  while (here()) {
+    await sleep(900);
+    if (!here() || !now.job || now.job.state !== "running") continue;
+    const next = await api("/api/profile").catch(() => null);
+    if (next && here()) { now = next; draw(); }
+  }
 }
 
 // ---- use it on your phone ------------------------------------------------------------------
