@@ -60,6 +60,17 @@ python -m bellproof
 
 If you reach your Claude plan limit, the app says so and keeps what it already checked.
 
+## Better profile text
+
+1. Open **Profile** and follow the steps to get your own file from LinkedIn ("Download your data"). Pick the zip on the laptop.
+2. Press **Suggest better text**. You see what you have now next to the suggestion, and which skills your public code shows.
+3. Check a text like a post. Office facts are not in your public code, so those turn red until you vouch for them.
+4. Copy what you like and paste it into LinkedIn yourself. Bellproof cannot change your profile.
+
+- Only headline, About, jobs, projects and skills are read. Messages, contacts, address and birthday are never opened or kept.
+- That text goes to Claude when you ask for suggestions or a check.
+- "Save to PDF" works too, but needs one free helper: `py -3 -m pip install pypdf`. It has no headline, and jobs come as one block.
+
 ## Post to LinkedIn (optional)
 
 Copy always works. If you want a Post button, set up your own free LinkedIn app: [docs/linkedin.md](docs/linkedin.md). It uses the official API only. Your keys go in Windows Credential Manager. This part was tested with a pretend LinkedIn, not yet with the real one.
@@ -126,7 +137,7 @@ Optional: `python -m bellproof mark-posts` asks you to list the claims in a few 
 The tests use a pretend AI, so they call no model and need no sign-in.
 
 ```powershell
-python -m pip install pytest
+python -m pip install pytest pypdf
 ```
 
 ```powershell

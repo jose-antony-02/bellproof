@@ -116,7 +116,8 @@ def page_token(token):
     return hmac.new(token.encode(), b"bellproof page", hashlib.sha256).hexdigest()
 
 
-LAPTOP_ONLY = ("/api/phone", "/api/linkedin/")
+LAPTOP_ONLY = ("/api/phone", "/api/linkedin/", "/api/profile/file")
+MAX_FILE = 100_000_000  # a profile download; only a few small files in it are opened
 
 
 def phone_routes(phone, doors):
@@ -179,6 +180,12 @@ def routes(app):
         ("POST", r"/api/drafts/(\d+)/reject", lambda r, n: app.reject(n)),
         ("POST", r"/api/drafts/(\d+)/posted", lambda r, n: app.mark_posted(n)),
         ("POST", r"/api/drafts/(\d+)/delete", lambda r, n: app.delete(n)),
+        ("GET", r"/api/profile", lambda r: app.profile_view()),
+        ("POST", r"/api/profile/file", lambda r: app.add_profile_file(r.query.get("name", ""), r.body)),
+        ("POST", r"/api/profile/better", lambda r: app.improve_profile(r.body.get("repos"))),
+        ("POST", r"/api/profile/check", lambda r: app.check_section(r.body.get("section"), r.body.get("which"))),
+        ("POST", r"/api/profile/skill", lambda r: app.keep_skill(r.body.get("skill"), r.body.get("keep"))),
+        ("POST", r"/api/profile/forget", lambda r: app.forget_profile()),
         ("GET", r"/api/exam", lambda r: app.exam_list()),
         ("GET", r"/api/exam/(\w+)/places", lambda r, c: app.exam_places(c)),
         ("GET", r"/api/exam/(\w+)/search", lambda r, c: app.exam_search(c, r.query.get("q", ""))),
@@ -252,11 +259,11 @@ class Handler(BaseHTTPRequestHandler):
         if not hmac.compare_digest(given.encode(), page_token(self.token).encode()):
             raise Denied(403, "The page is out of date. Reload it.")
 
-    def read_body(self):
+    def read_body(self, most=MAX_BODY):
         length = self.headers.get("Content-Length", "")
         if self.headers.get("Transfer-Encoding") or not length.isdigit():
             raise Denied(411, "Bad request.")
-        if int(length) > MAX_BODY:
+        if int(length) > most:
             raise Denied(413, "That is too big.")
         self.body_read = True
         return self.rfile.read(int(length))
@@ -339,7 +346,7 @@ class Handler(BaseHTTPRequestHandler):
             raise Denied(403, "Do this on the laptop.")
         if method == "POST":
             self.guard_page_token()
-            self.body = self.read_json()
+            self.body = self.read_body(MAX_FILE) if path == "/api/profile/file" else self.read_json()
         for wanted, pattern, handler in self.server.routes:
             match = re.fullmatch(pattern, path)
             if match and wanted == method:

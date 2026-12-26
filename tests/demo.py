@@ -42,6 +42,11 @@ class PretendAI:
                 {"title": "A made-up idea", "angle": "It rests on nothing.", "repo": repo, "quote": "this line is not there"},
                 {"title": "Testing the save button first", "angle": "The first test guards the first promise.",
                  "repo": repo, "quote": "Add note saving"}]}
+        if "headline" in schema["properties"]:
+            return {"headline": "Data analyst who builds small tools in Python and SQLite",
+                    "about": "I built a tiny tool that stores notes in SQLite.\n\n[your words: what you like about this work]",
+                    "why": "It starts with something you built.", "experience": [
+                        {"id": "job1", "text": "I made 12 reports for the sales team."}, {"id": "job9", "text": "Not yours."}]}
         if "post" in schema["properties"]:
             return {"post": "My tiny tool stores notes in SQLite.\n\n[your words: why you made it]\n\n"
                             "It fully keeps notes with a limit in the app. I love small tools."}

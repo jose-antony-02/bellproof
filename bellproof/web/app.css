@@ -85,7 +85,7 @@ textarea{min-height:230px;resize:vertical;line-height:1.5}
 .lever:not(:disabled):hover i{transform:rotate(7deg)}
 .lever[aria-pressed=true] i,.lever:not(:disabled):active i{transform:rotate(22deg)}
 .note{background:var(--paper);border:3px solid var(--ink);border-radius:3px;padding:16px 18px}
-.note.stop{border-left:14px solid var(--stop)}.note.caution{border-left:14px solid var(--caution)}.note.go{border-left:14px solid var(--go)}
+.note.stop{border-left:14px solid var(--stop)}.note.caution{border-left:14px solid var(--caution)}.note.go{border-left:14px solid var(--go)}.note.hint{border-left:14px solid var(--blue)}
 .note>*+*{margin-top:12px}
 .note ul,.note ol{padding-left:22px}
 
@@ -123,6 +123,18 @@ textarea.short{min-height:100px}
 .file div:target,.file .hit{background:#4a3c00}
 .file i{display:inline-block;width:4ch;margin-right:12px;text-align:right;color:#8ba197;font-style:normal;user-select:none}
 
+/* profile */
+summary{font-weight:700;font-size:21px;cursor:pointer;min-height:32px}
+input[type=file]{width:100%;background:var(--mist);border:3px dashed var(--ink);border-radius:3px;padding:18px 14px}
+.parts>*+*,.improve>*+*{margin-top:26px}
+.improve>*+*{margin-top:12px}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:14px;margin-top:8px}
+.text{white-space:pre-wrap;overflow-wrap:anywhere}
+.warn{color:#9b0d24;font-weight:700}
+.skills{margin-top:10px}
+.skills li{display:grid;grid-template-columns:auto 1fr auto;gap:14px;align-items:center;background:var(--pale);padding:6px 14px 8px 6px;margin-bottom:6px;border-radius:30px 3px 3px 30px}
+.skills .lamp{margin:0}.skills span{display:block;overflow-wrap:anywhere}
+
 /* phone page */
 .code,.bigcode{letter-spacing:.24em;font-weight:700}
 .code{font-size:30px!important;text-align:center;max-width:320px}
@@ -150,7 +162,8 @@ textarea.short{min-height:100px}
  .top{flex-direction:column;align-items:stretch;gap:0;padding-left:12px;padding-right:12px}
  .brand{font-size:22px;padding-bottom:8px}.brand img{width:32px;height:32px}
  #tabs{align-self:stretch}
- #tabs a{flex:1;text-align:center;padding:11px 4px;min-height:46px;font-size:16px}
+ #tabs{overflow-x:auto}
+ #tabs a{flex:1;text-align:center;padding:11px 6px;min-height:46px;font-size:16px}
  main{padding:20px 12px 28px}
  textarea,input[type=text],input[type=password],input[type=search]{font-size:17px}
  .track>li{grid-template-columns:46px minmax(0,1fr);gap:0 10px}
