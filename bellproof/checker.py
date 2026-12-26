@@ -59,12 +59,18 @@ class Result:
     searched: list = field(default_factory=list)  # paths found by search, best first
 
 
-def build_prompt(claim, sources):
+AROUND = """
+<around>{around}</around>
+The claim is one sentence cut from a post. <around> holds the sentences just before it, only to
+show what words like "it" or "so" point at. It is the writer talking, so it is never evidence."""
+
+
+def build_prompt(claim, sources, around=""):
     blocks = [
         f'<evidence id="{number}" from="{source.ref}">\n{source.text}\n</evidence>'
         for number, source in enumerate(sources, 1)
     ]
-    return "\n".join(blocks) + f"\n<claim>{claim}</claim>"
+    return "\n".join(blocks) + (AROUND.format(around=around) if around else "") + f"\n<claim>{claim}</claim>"
 
 
 def find_quote(quote, cited, sources):
@@ -120,10 +126,11 @@ class Checker:
         self.context = " ".join(list(repos) + [facts.languages(index.file_list)])
         self.confirmed = {facts.squash(line).lower() for line in confirmed}
 
-    def check(self, claim):
-        found = self.index.search(claim)
+    def check(self, claim, around=""):
+        """around: the sentences before it, for a claim that makes no sense alone."""
+        found = self.index.search(f"{claim} {around}")
         sources = found + [self.index.listing_source()]
-        answer = self.backend.ask(JUDGE_SYSTEM, build_prompt(claim, sources), JUDGE_SCHEMA)
+        answer = self.backend.ask(JUDGE_SYSTEM, build_prompt(claim, sources, around), JUDGE_SCHEMA)
         result = gate(claim, answer, sources, self.context)
         result.searched = list(dict.fromkeys(s.path for s in found))
         # Your own list only fills gaps. It never beats code that says otherwise.
