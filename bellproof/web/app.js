@@ -270,9 +270,10 @@ function repoPicker(about, wanted, changed = () => {}) {
   const draw = () => {
     const known = about.repos.map(r => r.name);
     const own = about.repos.filter(r => !r.fork || picked.has(r.name));
+    own.sort((a, b) => picked.has(b.name) - picked.has(a.name));  // what you picked comes first
     const extra = [...picked].filter(repo => !known.includes(repo)).map(repo => ({ name: repo }));
     box.replaceChildren(...(asking ? [p("Only your public repos are read. No sign-in."), name] : [
-      h("fieldset", { class: "chips", "aria-label": "Repos to look in" }, [...own, ...extra].map(repo => h("label", { title: repo.about || "" },
+      h("fieldset", { class: "chips", "aria-label": "Repos to look in" }, [...extra, ...own].map(repo => h("label", { title: repo.about || "" },
         h("input", {
           type: "checkbox", checked: picked.has(repo.name),
           onchange: e => { e.target.checked ? picked.add(repo.name) : picked.delete(repo.name); },
