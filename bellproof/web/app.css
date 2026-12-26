@@ -97,6 +97,14 @@ textarea{min-height:230px;resize:vertical;line-height:1.5}
 .tag{background:var(--ink);color:var(--pale);border-radius:3px;padding:2px 10px;font-size:14px;letter-spacing:.03em;white-space:nowrap}
 .tag.approved,.tag.posted{background:#14693d}.tag.rejected{background:#9b0d24}
 
+/* ideas */
+textarea.short{min-height:100px}
+.stack{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:14px}
+.stack:empty{display:none}
+.idea{display:flex;flex-direction:column;align-items:flex-start;border-top:14px solid var(--ink)}
+.idea .btn{margin-top:auto}
+.idea q{font:14px/1.45 "Cascadia Mono",Consolas,Menlo,monospace;quotes:none;background:var(--mist);padding:6px 8px;overflow-wrap:anywhere;margin:4px 0 14px}
+
 /* the exam */
 .claim{background:var(--paper);border-radius:2px 14px 14px 2px;border-left:12px solid var(--ink);padding:20px 22px;font-size:24px;line-height:1.35;overflow-wrap:anywhere}
 .answers{display:grid;grid-template-columns:repeat(5,1fr);gap:10px}
