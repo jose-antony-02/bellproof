@@ -1,6 +1,7 @@
 import io
 import json
 import subprocess
+import urllib.error
 
 import pytest
 
@@ -63,6 +64,14 @@ def test_ollama_reads_the_answer():
     reply = {"message": {"content": json.dumps(verdict("not_found"))}}
     backend = Ollama(opener=lambda request, timeout: io.BytesIO(json.dumps(reply).encode()))
     assert backend.ask("s", "p", JUDGE_SCHEMA)["verdict"] == "not_found"
+
+
+def test_a_crashed_model_says_so():
+    def crash(request, timeout):
+        raise urllib.error.HTTPError(request.full_url, 500, "x", {}, io.BytesIO(b"runner stopped"))
+
+    with pytest.raises(BackendError, match="runner stopped"):
+        Ollama(opener=crash).ask("s", "p", JUDGE_SCHEMA)
 
 
 def test_cloud_models_are_refused():

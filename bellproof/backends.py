@@ -144,6 +144,11 @@ class Ollama:
             with self._open(request, timeout=TIMEOUT_SECONDS) as response:
                 reply = json.loads(response.read())
             data = json.loads(reply["message"]["content"])
+        except urllib.error.HTTPError as error:  # it answered, but the model failed
+            said = error.read().decode(errors="replace")[:300]
+            raise BackendError(
+                f"Ollama's model failed (HTTP {error.code}): {said} "
+                "Its server.log says why.")
         except (urllib.error.URLError, TimeoutError) as error:
             raise BackendError(f"Ollama is not answering ({error}). Is it running?")
         except (KeyError, ValueError) as error:
