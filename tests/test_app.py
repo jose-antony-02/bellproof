@@ -108,11 +108,11 @@ def test_too_long_or_empty_is_refused(app):
         app.new_draft("Hi there.", ["../../etc"])
 
 
-def test_the_exam_never_shows_the_checkers_answer(tmp_path, toy):
+def test_the_exam_never_shows_the_checkers_answer(tmp_path, toy, fake):
     from bellproof import exam
     folder = tmp_path / "exam"
     exam.add_line(folder / "claims.jsonl", {"id": "c1", "repo": "someone/toy", "claim": "It keeps 40 notes", "half": "practice"})
-    app = make_app(tmp_path, delay=0, toy=toy)
+    app = make_app(tmp_path, delay=0, toy=toy, linkedin=fake.client())
     exam.add_line(app.data / "runs" / "claude-haiku.jsonl",
                   {"id": "c1", "fingerprint": exam.fingerprint("It keeps 40 notes"), "verdict": "not_found"})
     assert app.exam_list()["claims"] == [

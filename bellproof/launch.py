@@ -44,6 +44,7 @@ def start(args):
         print("Bellproof was already running. I opened it again.")
         app.close()
         return
+    app.store.after_a_crash()
     print(f"Bellproof is running at {url}\nKeep this window open. Close it to stop.", flush=True)
     try:
         server.serve_forever()

@@ -60,6 +60,10 @@ python -m bellproof
 
 If you reach your Claude plan limit, the app says so and keeps what it already checked.
 
+## Post to LinkedIn (optional)
+
+Copy always works. If you want a Post button, set up your own free LinkedIn app: [docs/linkedin.md](docs/linkedin.md). It uses the official API only. Your keys go in Windows Credential Manager. This part was tested with a pretend LinkedIn, not yet with the real one.
+
 ## On your phone
 
 Press **Phone** in the app, turn it on, and scan the code. The laptop must stay on, because it does the work. Steps, what Windows may ask, and a free private way to use it away from home: [docs/phone.md](docs/phone.md).

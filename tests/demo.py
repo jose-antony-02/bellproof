@@ -16,6 +16,7 @@ from bellproof.app import App
 from bellproof.evidence import tokens
 from bellproof.server import Doors, Server
 
+from .fake_linkedin import Fake
 from .fakes import make_repo, verdict
 
 
@@ -70,11 +71,12 @@ def pretend_repos(name):
             {"name": f"{name}/someone-elses-code", "about": "", "fork": True, "language": ""}]
 
 
-def make_app(folder, delay=0.6, exam_dir=None, toy=None):
+def make_app(folder, delay=0.6, exam_dir=None, toy=None, linkedin=None):
     folder = Path(folder)
     toy = toy or make_repo(folder / "toy")
     return App(folder / "data", exam_dir or folder / "exam", make_backend=lambda name, model=None: PretendAI(delay),
-               fetch=lambda repo, root=None, update=False: toy, list_repos=pretend_repos)
+               fetch=lambda repo, root=None, update=False: toy, list_repos=pretend_repos,
+               linkedin=linkedin or Fake().client())
 
 
 def main():
@@ -83,7 +85,8 @@ def main():
     (folder / "exam").mkdir()
     lines = Path("exam/claims.jsonl").read_text(encoding="utf-8").splitlines()[:5]
     (folder / "exam" / "claims.jsonl").write_text("\n".join(lines), encoding="utf-8")
-    app = make_app(folder)
+    fake = Fake()
+    app = make_app(folder, linkedin=fake.client(3))
     doors = Doors(app.store)
     server = Server(app, doors, ("127.0.0.1", port))
     # A second address of this same computer plays the phone, so nothing goes on the real network.

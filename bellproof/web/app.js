@@ -5,7 +5,7 @@ const view = document.getElementById("view");
 let pageToken = "", me = null, visit = 0;
 
 const ON_LAPTOP = location.hostname === "127.0.0.1";
-const TABS = [["#/ideas", "Ideas"], ["#/", "Write"], ["#/exam", "Exam"], ...(ON_LAPTOP ? [["#/phone", "Phone"]] : [])];
+const TABS = [["#/ideas", "Ideas"], ["#/", "Write"], ["#/exam", "Exam"], ...(ON_LAPTOP ? [["#/phone", "Phone"], ["#/linkedin", "LinkedIn"]] : [])];
 
 // ---- small helpers ----------------------------------------------------------
 
@@ -133,7 +133,7 @@ const PAGES = [
   [/^#\/ideas$/, ideasPage],
   [/^#\/draft\/(\d+)$/, draftPage],
   [/^#\/exam$/, examPage],
-  ...(ON_LAPTOP ? [[/^#\/phone$/, phonePage]] : []),
+  ...(ON_LAPTOP ? [[/^#\/phone$/, phonePage], [/^#\/linkedin$/, linkedinPage]] : []),
 ];
 
 async function go() {
@@ -187,7 +187,7 @@ function repoPicker(about, wanted) {
 
 // ---- write ------------------------------------------------------------------------
 
-const STATE_NAMES = { held: "Held", approved: "Approved", rejected: "Rejected", posted: "Posted" };
+const STATE_NAMES = { held: "Held", approved: "Approved", rejected: "Rejected", posted: "Posted", posting: "Posting", unsure: "Look on LinkedIn" };
 
 function counter(box) {
   const out = h("span", { class: "quiet" });
@@ -353,17 +353,17 @@ function headline(draft) {
 }
 
 async function draftPage(here, number) {
-  let draft, editing = false, asking = false;
+  let draft, linkedin, editing = false, asking = false, posting = false;
 
   const start = async () => { draft = await api(`/api/drafts/${number}/check`, {}); redraw(draft); };
 
   const redraw = next => {
     if (!here()) return;
-    if (next) { draft = next; editing = asking = false; }
+    if (next) { draft = next; editing = asking = posting = false; }
     const job = draft.job, running = job && job.state === "running";
     const failed = job && job.state === "failed" && !draft.checked ? job : null;
     const [light, title, line] = headline(draft);
-    const done = draft.state === "posted";
+    const done = ["posted", "posting", "unsure"].includes(draft.state);
     const top = running
       ? board("", "CHECKING", h("div", {}, job.total ? `${job.step}: ${job.done} of ${job.total}` : `${job.step}…`,
           h("progress", job.total ? { max: String(job.total), value: String(job.done) } : {})),
@@ -381,8 +381,14 @@ async function draftPage(here, number) {
       draft.state === "approved" ? approvedNote() : null,
       draft.state === "rejected" ? h("div", { class: "note stop" }, h("p", {}, "Rejected. Nothing leaves this app."),
         h("div", { class: "row" }, button("Delete it for good", removeDraft, "bad"))) : null,
-      done ? h("div", { class: "note go" }, h("p", {}, `Posted on ${new Date(draft.posted_at).toLocaleString()}.`),
-        button("Copy text", copy)) : null,
+      draft.state === "posted" ? h("div", { class: "note go" }, h("p", {}, `Posted on ${new Date(draft.posted_at).toLocaleString()}.`),
+        h("div", { class: "row" }, button("Copy text", copy), draft.post_url ? outside(draft.post_url, "See it on LinkedIn") : null)) : null,
+      draft.state === "posting" ? h("div", { class: "note caution" }, h("p", {}, "Sending it to LinkedIn. This happens once."), button("Reload", go)) : null,
+      draft.state === "unsure" ? h("div", { class: "note caution" },
+        h("p", {}, "LinkedIn gave no clear answer, so the post may or may not be there. Bellproof does not try again by itself."),
+        h("p", {}, "Look at your posts on LinkedIn, then say what you see."),
+        h("div", { class: "row" }, outside("https://www.linkedin.com/in/me/recent-activity/all/", "Open my LinkedIn posts"),
+          button("It is there", () => settle(true)), button("It is not there", () => settle(false)))) : null,
       asking ? h("div", { class: "note caution" },
         h("p", {}, `${draft.cautions} on amber. Your code does not fully show ${draft.cautions === 1 ? "it" : "them"}. Approve anyway?`),
         h("div", { class: "row" }, button("Yes, approve", () => approve(true)), button("No, go back", () => { asking = false; redraw(); }))) : null,
@@ -412,9 +418,25 @@ async function draftPage(here, number) {
 
   const removeDraft = async () => { await api(`/api/drafts/${number}/delete`, {}); location.hash = "#/"; };
 
+  const settle = async there => redraw(await api(`/api/drafts/${number}/settle`, { is_there: there }));
+
+  const postNow = visible_to => async () => {
+    redraw(await api(`/api/drafts/${number}/post`, { hash: draft.hash, visible_to }));
+    toast(draft.state === "posted" ? "Posted on LinkedIn." : "No clear answer from LinkedIn. Please look there.");
+  };
+
+  const postPart = () => {
+    if (!linkedin.connected) return null;
+    if (!posting) return button("Post to LinkedIn", () => { posting = true; redraw(); view.querySelector(".sure").scrollIntoView({ block: "center" }); }, "main");
+    return h("div", { class: "sure" }, h("p", {}, `This goes out now as ${linkedin.name || "you"}, once. Who may see it?`),
+      h("div", { class: "row" }, button("Post for everyone", postNow("PUBLIC"), "main"),
+        button("Post for connections only", postNow("CONNECTIONS")), button("Not now", () => { posting = false; redraw(); })));
+  };
+
   const approvedNote = () => h("div", { class: "note go" },
     h("p", {}, "You said yes to exactly these words. Any change takes the yes away."),
-    h("div", { class: "row" }, button("Copy text", copy, "main"), outside("https://www.linkedin.com/feed/", "Open LinkedIn")),
+    postPart(),
+    h("div", { class: "row" }, button("Copy text", copy, linkedin.connected ? "" : "main"), outside("https://www.linkedin.com/feed/", "Open LinkedIn")),
     h("div", { class: "row" }, button("I posted it", async () => {
       redraw(await api(`/api/drafts/${number}/posted`, {}));
       toast("Saved in your list as posted.");
@@ -435,6 +457,7 @@ async function draftPage(here, number) {
   };
 
   const about = await api("/api/repos");
+  linkedin = await api("/api/linkedin");
   draft = await api(`/api/drafts/${number}`);
   redraw();
   while (here()) {
@@ -611,6 +634,42 @@ async function phonePage(here) {
       if (changed) draw();
     }
   }
+}
+
+// ---- connecting LinkedIn ----------------------------------------------------------------------
+
+async function linkedinPage(here) {
+  let now = await api("/api/linkedin"), changing = false;
+  const draw = () => {
+    if (!here()) return;
+    const id = h("input", { type: "text", id: "cid", autocomplete: "off", spellcheck: "false" });
+    const secret = h("input", { type: "password", id: "csecret", autocomplete: "off" });
+    const keys = !now.keys || changing;
+    show(h("h1", {}, "Post straight to LinkedIn"),
+      h("p", { class: "lead" }, "You do not need this. Copy always works. With it, a post goes out when you approve it and press Post, once, and never by itself."),
+      now.note ? h("div", { class: "note stop" }, h("p", {}, now.note)) : null,
+      !now.possible ? h("div", { class: "note caution" }, h("p", {}, "This part needs Windows. Use Copy here."))
+        : now.connected && !changing ? h("div", { class: "note go" },
+          h("p", {}, `Connected as ${now.name || "you"}. LinkedIn asks you to sign in again in ${now.days} days.`),
+          h("div", { class: "row" }, button("Connect again", connect), button("Disconnect", async () => { now = await api("/api/linkedin/forget", {}); draw(); toast("Keys and sign-in are deleted from this laptop."); }, "bad")))
+          : keys ? h("div", { class: "note" },
+            h("h2", {}, "1. Make your own LinkedIn app"),
+            h("ol", {},
+              h("li", {}, "Open ", outside("https://www.linkedin.com/developers/apps", "linkedin.com/developers/apps"), " and press Create app."),
+              h("li", {}, "Give it a name. For the Page, pick the default one for individual developers if you have no company Page."),
+              h("li", {}, "In the Products tab, add ", h("b", {}, "Share on LinkedIn"), " and ", h("b", {}, "Sign In with LinkedIn using OpenID Connect"), "."),
+              h("li", {}, "In the Auth tab, add this redirect URL, exactly:", h("p", { class: "address" }, now.redirect)),
+              h("li", {}, "Copy the Client ID and Client Secret from the Auth tab into the boxes below.")),
+            h("h2", {}, "2. Give the keys to this laptop"),
+            h("label", { for: "cid" }, "Client ID"), id, h("label", { for: "csecret" }, "Client Secret"), secret,
+            h("p", { class: "quiet" }, "They are kept in Windows Credential Manager, not in a file. The AI never sees them."),
+            h("div", { class: "row" }, button("Save keys", async () => { now = await api("/api/linkedin/keys", { id: id.value, secret: secret.value }); changing = false; draw(); }, "main"),
+              changing ? button("Cancel", () => { changing = false; draw(); }) : null))
+            : h("div", { class: "note" }, h("h2", {}, "3. Sign in at LinkedIn"), h("p", {}, "LinkedIn's own page opens. Bellproof never sees your password."),
+              h("div", { class: "row" }, button("Connect LinkedIn", connect, "main"), button("Change keys", () => { changing = true; draw(); }))));
+  };
+  const connect = async () => { location.href = (await api("/api/linkedin/connect", {})).url; };
+  draw();
 }
 
 // ---- start -----------------------------------------------------------------------------------

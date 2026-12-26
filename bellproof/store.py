@@ -7,7 +7,8 @@ import threading
 from datetime import datetime, timezone
 from pathlib import Path
 
-HELD, APPROVED, REJECTED, POSTED = "held", "approved", "rejected", "posted"
+# held -> approved -> posting -> posted. "unsure": LinkedIn gave no clear answer.
+HELD, APPROVED, REJECTED, POSTING, UNSURE, POSTED = "held", "approved", "rejected", "posting", "unsure", "posted"
 
 TABLES = """
 CREATE TABLE IF NOT EXISTS drafts (
@@ -128,5 +129,26 @@ class Store:
                         (now(), post_ref, now(), number)):
             raise Refused("Only an approved post can be marked as posted.")
 
+    def start_posting(self, number, seen_hash):
+        """Take the one ticket for this post. Two clicks at once: only the first gets it."""
+        changed = self.run(
+            "UPDATE drafts SET state = 'posting', updated = ? WHERE id = ? AND kind = 'post' AND state = 'approved' "
+            "AND approved_hash = ? AND checked_hash = ? AND NOT EXISTS (SELECT 1 FROM drafts AS other "
+            "WHERE other.id != drafts.id AND other.approved_hash = drafts.approved_hash "
+            "AND other.state IN ('posting', 'unsure', 'posted'))",
+            (now(), number, seen_hash, seen_hash))
+        if not changed:
+            raise Refused("This cannot be posted: it is not approved, it changed, or the same words went out before.")
+
+    def end_posting(self, number, state, post_ref=""):
+        self.run("UPDATE drafts SET state = ?, post_ref = ?, posted_at = ?, updated = ? "
+                 "WHERE id = ? AND state IN ('posting', 'unsure')",
+                 (state, post_ref, now() if state == POSTED else None, now(), number))
+
+    def after_a_crash(self):
+        """If the app stopped in the middle of posting, nobody knows whether it went out."""
+        self.run("UPDATE drafts SET state = 'unsure' WHERE state = 'posting'")
+
     def delete(self, number):
-        self.run("DELETE FROM drafts WHERE id = ?", (number,))
+        if not self.run("DELETE FROM drafts WHERE id = ? AND state NOT IN ('posting', 'unsure')", (number,)):
+            raise Refused("This one cannot be deleted now.")
