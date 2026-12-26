@@ -63,6 +63,26 @@ def test_amber_needs_an_extra_yes_and_softer_wording_needs_a_new_check(app):
     softer = app.use_softer(draft["id"], 0, draft["text"])
     assert softer["text"] == "It stores notes in SQLite."
     assert not softer["checked"]
+    with pytest.raises(Refused):
+        app.approve(draft["id"], softer["hash"], True)
+
+
+def test_a_new_check_asks_the_ai_only_about_what_changed(app):
+    asked, ai = [], app._make_backend("claude")
+    answer = ai.ask
+    ai.ask = lambda system, prompt, schema: asked.append(prompt) or answer(system, prompt, schema)
+    app._make_backend = lambda name, model=None: ai
+    draft = checked(app, "I enjoyed this. It stores notes in SQLite. We love it. It has tests. It fully stores notes in SQLite.")
+    first = len(asked)
+    last = draft["sentences"][-1]
+    app.use_softer(draft["id"], last["start"], draft["text"])
+    app.check(draft["id"])
+    app.jobs.wait()
+    after = app.draft_view(draft["id"])
+    assert after["checked"] and after["hash"] != draft["hash"]
+    assert 1 <= len(asked) - first <= 2  # cutting the new text, and the one new sentence
+    with pytest.raises(Refused):  # a yes for the old words is worth nothing
+        app.approve(draft["id"], draft["hash"], True)
 
 
 def test_vouching_is_saved_and_stays_amber(app):
