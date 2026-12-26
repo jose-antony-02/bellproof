@@ -1,9 +1,11 @@
 import json
+import threading
 import time
 
 import pytest
 
 from bellproof import feeds, gigs, review
+from bellproof.jobs import Busy
 from bellproof.store import Refused
 from bellproof.upwork import NotConnected, Upwork, only_reads
 
@@ -147,6 +149,30 @@ def test_private_words_stop_a_job_before_the_ai(desk, app):
         desk.add(JOB)
     with pytest.raises(ValueError, match="private word"):
         desk.ask("write about the bakery")
+
+
+def test_nothing_half_made_stays_behind(desk, app):
+    app.set_blocked_words("bakery")
+    with pytest.raises(ValueError):
+        desk.add(JOB)
+    app.set_blocked_words("")
+    wait = threading.Event()
+    desk.jobs.start("other", 0, lambda job: wait.wait(5))
+    with pytest.raises(Busy):
+        desk.add(JOB)
+    wait.set()
+    desk.jobs.wait()
+    assert desk.view()["gigs"] == []
+
+
+def test_a_job_is_not_deleted_while_it_is_worked_on(desk):
+    gig, wait = compared(desk)["id"], threading.Event()
+    desk.jobs.start("words", gig, lambda job: wait.wait(5))
+    with pytest.raises(Refused):
+        desk.delete(gig)
+    wait.set()
+    desk.jobs.wait()
+    assert desk.delete(gig) == {}
 
 
 # ---- sentences to a client ----

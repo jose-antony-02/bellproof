@@ -260,7 +260,11 @@ class Desk:
             if url and not re.fullmatch(r"https://\S{4,500}", url):
                 raise ValueError("The link should start with https://")
             number = self.store.add_gig("Pasted", text.splitlines()[0][:120], text, url)
-        return self.compare(number)
+        try:
+            return self.compare(number)
+        except Exception:  # it could not even start: leave nothing half-made in the list
+            self.store.run("DELETE FROM gigs WHERE id = ?", (number,))
+            raise
 
     def compare(self, number, repos=None):
         gig = self.store.gig(int(number))
@@ -344,6 +348,9 @@ class Desk:
 
     def delete(self, number):
         self.store.gig(int(number))
+        job = self.jobs.current
+        if job and job.state == "running" and job.kind in ("gig", "words") and job.ref == int(number):
+            raise Refused("I am still working on this job. Press Stop first.")
         self.store.run("DELETE FROM drafts WHERE gig = ?", (int(number),))
         self.store.run("DELETE FROM gigs WHERE id = ?", (int(number),))
         return {}
