@@ -65,6 +65,23 @@ def child_env(env):
     return keep
 
 
+def read_reply(done, schema):
+    """What the `claude` program answered, or the right kind of error."""
+    try:
+        reply = json.loads(done.stdout)
+    except ValueError:
+        reply = None
+    if done.returncode != 0 or not reply or reply.get("is_error"):
+        said = str((reply or {}).get("result") or done.stderr or done.stdout)[:500]
+        status = (reply or {}).get("api_error_status")
+        if status == 429 or any(w in said.lower() for w in ("usage limit", "rate limit", "hit your", "limit reached")):
+            raise Pause(f"Claude says you hit a limit: {said}")
+        if status == 401 or any(w in said.lower() for w in ("not logged in", "/login", "oauth token")):
+            raise NotSignedIn(f"Claude Code is not signed in: {said}")
+        raise BackendError(f"Claude failed: {said}")
+    return parse_answer(reply.get("structured_output"), schema)
+
+
 class ClaudeCLI:
     """Your own Claude subscription, through the installed `claude` program.
 
@@ -108,19 +125,7 @@ class ClaudeCLI:
                 raise ClaudeMissing("The `claude` program was not found. Install Claude Code.")
             except subprocess.TimeoutExpired:
                 raise BackendError("Claude took too long to answer.")
-        try:
-            reply = json.loads(done.stdout)
-        except ValueError:
-            reply = None
-        if done.returncode != 0 or not reply or reply.get("is_error"):
-            said = str((reply or {}).get("result") or done.stderr or done.stdout)[:500]
-            status = (reply or {}).get("api_error_status")
-            if status == 429 or any(w in said.lower() for w in ("usage limit", "rate limit", "hit your", "limit reached")):
-                raise Pause(f"Claude says you hit a limit: {said}")
-            if status == 401 or any(w in said.lower() for w in ("not logged in", "/login", "oauth token")):
-                raise NotSignedIn(f"Claude Code is not signed in: {said}")
-            raise BackendError(f"Claude failed: {said}")
-        return parse_answer(reply.get("structured_output"), schema)
+        return read_reply(done, schema)
 
 
 class Ollama:

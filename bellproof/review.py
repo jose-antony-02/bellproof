@@ -17,10 +17,16 @@ AI_OPINION = "ai_opinion"   # an opinion the AI wrote, not you
 NO_FACT = "no_fact"         # only a link or hashtags: there is nothing to judge
 ODD_TAG = "odd_tag"         # a hashtag for a technology your work does not show
 AI_LINK = "ai_link"         # a link the AI wrote, so it may lead nowhere
+# Only in a text to a client:
+QUESTION = "question"         # you ask, so there is nothing to prove
+FROM_JOB = "from_job"         # you repeat what the client wrote
+ABOUT_CLIENT = "about_client" # you say something about the client that the job does not say
+ADMITS = "admits"             # you say that something would be new for you
 LIGHTS = {
     BACKED: GO, OPINION: GO, TOO_STRONG: CAUTION, USER_CONFIRMED: CAUTION,
     NOT_FOUND: STOP, CONTRADICTED: STOP, UNFILLED: STOP, AI_OPINION: CAUTION,
     NO_FACT: GO, ODD_TAG: CAUTION, AI_LINK: CAUTION,
+    QUESTION: GO, FROM_JOB: GO, ABOUT_CLIENT: CAUTION, ADMITS: GO,
 }
 AT_ONCE = 3  # each check starts one `claude` program, so keep this small
 
@@ -43,6 +49,35 @@ def no_fact(sentence, evidence):
         return ready(sentence, ODD_TAG, f"The work you picked does not show {', '.join('#' + t for t in odd)}.")
     return ready(sentence, NO_FACT, "A link or a hashtag is no fact, so there is nothing to prove. "
                                     + ("Open the link once yourself." if rest != sentence else "Readers use tags to find posts."))
+
+
+ME = re.compile(r"\b(i|me|my|mine|myself|we|us|our|ours)\b", re.I)
+NEW_FOR_ME = re.compile(r"\bnew (to|for) me\b|\bi(\s+have|'ve)?\s*(not|n't|haven't)\s+(yet\s+)?(used|built|done|made|worked)\b"
+                        r"|\bi haven't\b|\bi have no experience\b", re.I)
+MORE = re.compile(r"\b(but|though|although|however|while|because|since|and)\b|[;:]", re.I)
+
+
+def to_client(sentence, job):
+    """The ready answer for a sentence that says nothing about your skills. None if it might, so it is judged.
+
+    A number or a tool that is not in the job text always gets judged.
+    """
+    said = sentence.replace("\u2019", "'")
+    if NEW_FOR_ME.search(said) and len(ME.findall(said)) == 1 and not MORE.search(said) and not (
+            facts.numbers(said) - facts.numbers(job)):
+        return ready(sentence, ADMITS, "You say openly what you cannot show yet. Nothing to prove.")
+    words = set(re.findall(r"\w+", said.lower()))
+    theirs = set(re.findall(r"\w+", job.lower()))
+    if ME.search(said) or facts.numbers(said) - facts.numbers(job) or (words & TECH) - theirs:
+        return None
+    if said.rstrip().endswith("?"):
+        return ready(sentence, QUESTION, "A question to the client. Nothing to prove.")
+    if not words & {"you", "your", "yours"}:
+        return None
+    mine = set(tokens(said))
+    if mine and len(mine & set(tokens(job))) / len(mine) >= 0.6:
+        return ready(sentence, FROM_JOB, "The client says this in the job text.")
+    return ready(sentence, ABOUT_CLIENT, "This is about the client, not about you. Is it really what they wrote?")
 
 
 def ready(claim, verdict, reason):
@@ -139,8 +174,8 @@ def finish(sentences):
     return {"sentences": sentences, "light": worst([s["light"] for s in sentences])}
 
 
-def check_text(text, checker, versions=None, progress=lambda step, done, total: None):
-    """The whole check. `progress` may raise to stop it early."""
+def check_text(text, checker, versions=None, progress=lambda step, done, total: None, job=""):
+    """The whole check. `progress` may raise to stop it early. `job` is what the client wrote, if this is for a client."""
     spans = splitting.spans(text)
     if not spans:
         raise ValueError("There is no sentence to check.")
@@ -150,7 +185,7 @@ def check_text(text, checker, versions=None, progress=lambda step, done, total: 
     results = {}
     for part in parts:
         answer = (ready(part, UNFILLED, "Only you can write this. Edit it, or remove it.") if BLANK.search(part)
-                  else no_fact(part, shown))
+                  else no_fact(part, shown) or (to_client(part, job) if job else None))
         if answer:
             results[part] = answer
     gaps = list(results)
@@ -180,7 +215,7 @@ def doubt_ai_opinions(check, text, ai_text):
     for sentence in check["sentences"]:
         if text[sentence["start"]:sentence["end"]] in ai_text:
             for item in sentence["claims"]:
-                if item["verdict"] == OPINION:
+                if item["verdict"] == OPINION and not item["claim"].endswith("?"):
                     item.update(verdict=AI_OPINION, light=CAUTION,
                                 reason="The AI wrote this opinion. Keep it only if you really think so.")
                 elif item["light"] == GO and facts.LINK.search(text[sentence["start"]:sentence["end"]]):

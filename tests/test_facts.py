@@ -36,3 +36,8 @@ def test_a_version_number_does_not_hide_a_name():
     assert facts.missing_names("It uses SQLite", "import sqlite3") == []
     assert facts.missing_names("It uses SQLite", "import mysqlite3") == ["SQLite"]
     assert facts.missing_names("It uses AWS", "aws2go") == ["AWS"]
+
+
+def test_more_than_one_csv_is_still_csv():
+    assert facts.missing_names("Reading CSVs and PDFs is familiar.", "import csv") == ["PDFs"]
+    assert facts.missing_names("I use AWS.", "aw") == ["AWS"]

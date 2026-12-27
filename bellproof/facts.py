@@ -118,7 +118,11 @@ def missing_numbers(claim, cited_text):
 
 def missing_names(claim, evidence_text):
     haystack = evidence_text.lower()
+
+    def one(name):  # "CSVs" is more than one CSV
+        return (name[:-1] if re.fullmatch(r"[A-Z]{2,}s", name) else name).lower()
+
     return sorted(
         name for name in names(without_links(claim))
-        if not re.search(rf"(?<![a-z0-9]){re.escape(name.lower())}(?:s|es|{version_end(name)})(?![a-z0-9])", haystack)
+        if not re.search(rf"(?<![a-z0-9]){re.escape(one(name))}(?:s|es|{version_end(name)})(?![a-z0-9])", haystack)
     )

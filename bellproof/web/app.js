@@ -6,7 +6,7 @@ const view = document.getElementById("view"), leftBox = document.getElementById(
 let pageToken = "", me = null, visit = 0;
 
 const ON_LAPTOP = location.hostname === "127.0.0.1";
-const TABS = [["#/ideas", "Ideas", "ideas"], ["#/", "Write", "write"], ["#/profile", "Profile", "profile"]];
+const TABS = [["#/", "Home", "bell"], ["#/posts", "Posts", "write"], ["#/jobs", "Jobs", "jobs"], ["#/profile", "Profile", "profile"]];
 
 // ---- small helpers ----------------------------------------------------------
 
@@ -218,14 +218,17 @@ function pairPage() {
 // ---- pages --------------------------------------------------------------------
 
 const PAGES = [
-  [/^#\/$/, writePage],
-  [/^#\/ideas$/, ideasPage],
+  [/^#\/$/, homePage],
+  [/^#\/posts$/, postsPage],
+  [/^#\/jobs$/, jobsPage],
+  [/^#\/job\/(\d+)$/, gigPage],
+  [/^#\/facts$/, factsPage],
   [/^#\/draft\/(\d+)$/, draftPage],
   [/^#\/profile$/, profilePage],
   [/^#\/settings$/, settingsPage],
   [/^#\/private$/, privatePage],
   [/^#\/exam$/, examPage],
-  ...(ON_LAPTOP ? [[/^#\/phone$/, phonePage], [/^#\/linkedin$/, linkedinPage]] : []),
+  ...(ON_LAPTOP ? [[/^#\/phone$/, phonePage], [/^#\/linkedin$/, linkedinPage], [/^#\/upwork$/, upworkPage]] : []),
 ];
 
 function markTab(hash) {
@@ -294,7 +297,7 @@ function repoSheet(picker, head, title, action, work, { above = null, second = n
     : sheet(h("span", {}, head), title, [above, picker.box], [big(action, work), second]);
 }
 
-// ---- write ------------------------------------------------------------------------
+// ---- text boxes ------------------------------------------------------------------------
 
 const STATE_NAMES = { held: "Not approved", approved: "Approved", rejected: "Rejected", posted: "Posted", posting: "Posting", unsure: "Look on LinkedIn" };
 
@@ -314,88 +317,6 @@ function writing(value, label, hint, changed = () => {}) {
 }
 
 const day = when => new Date(when).toLocaleDateString(undefined, { day: "numeric", month: "short" });
-
-async function writePage(here) {
-  const [about, { drafts }] = await Promise.all([api("/api/repos"), api("/api/drafts")]);
-  if (!here()) return;
-  const { box: text, count } = writing(sessionStorage.getItem("unsent") || "", "Your post",
-    "Write or paste your post here. Words your work can back will turn heavy.", value => sessionStorage.setItem("unsent", value));
-  const left = [
-    h("h1", {}, about.github ? "What do you want to say?" : "New words start thin."), text, count,
-    drafts.length ? [h("h2", {}, "Your posts"), h("ul", { class: "rows" }, drafts.map(d => h("li", {},
-      h("a", { class: "row", href: `#/draft/${d.id}` }, mark({ approved: "go", posted: "go", rejected: "stop", unsure: "caution" }[d.state]),
-        h("span", { class: `one ${["approved", "posted"].includes(d.state) ? "heavy" : "thin"}` }, d.title || d.start),
-        h("small", {}, STATE_NAMES[d.state] || d.state, h("br"), day(d.updated))))))] : null];
-  const check = async () => {
-    if (!text.value.trim()) { text.focus(); throw new Problem("Write or paste something first."); }
-    const draft = await api("/api/drafts", { text: text.value, repos: picker.need() });
-    sessionStorage.removeItem("unsent");
-    try { await api(`/api/drafts/${draft.id}/check`, {}); }
-    finally { location.hash = `#/draft/${draft.id}`; }
-  };
-  let first = true;
-  const draw = () => { if (picker && here()) { paint("write", first ? left : null, repoSheet(picker, "Your public repos", "Look for proof in", "Check it", check)); first = false; } };
-  let picker = null;
-  picker = repoPicker(about, null, draw);
-  draw();
-}
-
-// ---- ideas ------------------------------------------------------------------------
-
-async function ideasPage(here) {
-  const about = await api("/api/repos");
-  let now = await api("/api/ideas"), picked = now.ideas.length ? 0 : "more", own = sessionStorage.getItem("idea") || "", picker = null;
-  if (!here()) return;
-
-  const send = async (path, body) => { now = await api(path, body); draw(); };
-  const write = (idea, title, repos) => send("/api/write", { idea, title, repos });
-  const pick = what => () => { picked = what; view.classList.remove("folded"); draw(); };
-  const choice = (what, text) => h("button", { type: "button", "aria-pressed": String(picked === what), "data-focus": `idea-${what}`, onclick: pick(what) }, text);
-
-  const panel = () => {
-    const job = now.job;
-    if (job && job.state === "running") return working(job.kind === "ideas" ? "Looking through your work…" : "Writing a first draft…", job, "Stopping after this step.");
-    const failed = job && job.state === "failed" ? trouble(job) : null;
-    if (picked === "own") {
-      const box = h("textarea", { class: "field", rows: "4", "aria-label": "Your idea", placeholder: "The day my own test caught me…", "data-focus": "own" });
-      box.value = own;
-      box.addEventListener("input", () => { own = box.value; sessionStorage.setItem("idea", own); });
-      return repoSheet(picker, "Your own idea", failed ? TROUBLE[job.error] : "Tell it like you would tell a friend.", "Write a draft",
-        () => write(own, "", picker.need()), { above: [failed, box] });
-    }
-    const idea = now.ideas[picked];
-    if (!idea) {
-      return repoSheet(picker, failed ? "Last try" : "Your public repos", failed ? TROUBLE[job.error] : now.ideas.length ? "Look for three more in" : "Look for ideas in",
-        "Suggest 3 ideas", () => send("/api/ideas", { repos: picker.need() }), { above: failed });
-    }
-    return sheet(h("span", {}, idea.repo), failed ? TROUBLE[job.error] : idea.angle, [failed,
-      h("details", { class: "show" }, h("summary", {}, "Show the line it rests on"), h("div", { class: "in" }, h("q", { class: "quote" }, idea.quote)))],
-      big(failed ? "Try again" : "Write this one", () => write(`${idea.title}. ${idea.angle} ${idea.quote}`, idea.title, [idea.repo])));
-  };
-
-  const draw = () => {
-    if (!here() || !picker) return;
-    paint("ideas", [h("h1", {}, "What did you really do lately?"),
-      h("div", { class: "picks" }, now.ideas.map((idea, i) => choice(i, idea.title)),
-        choice("own", "An idea of my own"), choice("more", now.ideas.length ? "Three more ideas" : "Ideas from my work")),
-      h("div", { class: "foot" }, h("a", { class: "quiet", href: "#/private" }, now.words.length ? `Private words (${now.words.length})` : "Private words"))],
-      panel());
-  };
-
-  picker = repoPicker(about, null, () => draw());
-  draw();
-  while (here()) {
-    await sleep(900);
-    if (!here() || !now.job || now.job.state !== "running") continue;
-    const next = await api("/api/ideas").catch(() => null);
-    if (!next || !here()) continue;
-    const before = now.job;
-    now = next;
-    if (now.job && now.job.kind === "draft" && now.job.ref !== "ideas") { sessionStorage.removeItem("idea"); location.hash = `#/draft/${now.job.ref}`; return; }
-    if (now.job && now.job.state === "done" && now.job.kind === "ideas") picked = 0;
-    if (!same(before, now.job)) draw();
-  }
-}
 
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -420,12 +341,14 @@ const SAYS = {
   backed: "Backed", opinion: "Your opinion", too_strong: "Too strong", user_confirmed: "You vouch for it", not_found: "Nothing found",
   contradicted: "Your work says something else", blank: "Your words go here", ai_opinion: "The AI's opinion",
   no_fact: "Nothing to check", odd_tag: "Tag not in your work", ai_link: "The AI's link",
+  question: "A question", from_job: "The client says so", about_client: "About the client", admits: "Said openly",
 };
 const TITLES = {
   backed: "Your work shows this.", opinion: "This is your opinion.", too_strong: "This says more than your work shows.",
   user_confirmed: "You vouch for this.", not_found: "Nothing shows this.", contradicted: "Your work says something else.",
   blank: "Your own words go here.", ai_opinion: "The AI wrote this opinion.",
   no_fact: "Nothing to check here.", odd_tag: "This tag is not in your work.", ai_link: "The AI added this link.",
+  question: "You ask them something.", from_job: "They wrote this themselves.", about_client: "Is that what they said?", admits: "Honest. Good.",
 };
 const FROM = {
   test: "from a test", code: "from the code", commit: "from a commit message",
@@ -470,13 +393,17 @@ async function draftPage(here, number) {
   const [about] = await Promise.all([api("/api/repos"), api("/api/linkedin").then(l => { linkedin = l; }), api(`/api/drafts/${number}`).then(d => { draft = d; })]);
   if (!here()) return;
 
-  const isPost = () => draft.kind === "post";
+  const isPost = () => draft.kind === "post", gig = draft.gig;
+  // Where this text belongs, and where you put it.
+  const [home, homeName] = gig ? [`#/job/${gig.id}`, "The job"] : isPost() ? ["#/posts", "Your posts"] : ["#/profile", "Your profile"];
+  const tab = gig ? "#/jobs" : home;
+  const place = gig ? "the message to your client" : isPost() ? "LinkedIn" : "your profile";
   const running = () => draft.job && draft.job.state === "running";
   const held = () => draft.state === "held";
   const done = () => ["posted", "posting", "unsure"].includes(draft.state);
   const todo = () => draft.sentences.map((s, i) => i).filter(i => {
     const s = draft.sentences[i];
-    return s.light === "stop" || (s.light === "caution" && !kept.has(s.text) && s.claims.some(c => ["too_strong", "ai_opinion", "odd_tag", "ai_link"].includes(c.verdict)));
+    return s.light === "stop" || (s.light === "caution" && !kept.has(s.text) && s.claims.some(c => ["too_strong", "ai_opinion", "odd_tag", "ai_link", "about_client"].includes(c.verdict)));
   });
   const change = async (path, body) => { draft = await api(`/api/drafts/${number}/${path}`, body); picked = null; mode = ""; };
 
@@ -549,7 +476,7 @@ async function draftPage(here, number) {
   const left = () => {
     const ok = draft.sentences.filter(s => s.light === "go").length;
     return [
-      h("p", { class: "crumb" }, isPost() ? h("a", { href: "#/" }, "← Your posts") : h("a", { href: "#/profile" }, "← Your profile"),
+      h("p", { class: "crumb" }, h("a", { href: home }, `← ${homeName}`),
         draft.checked && mode !== "edit" ? h("span", {}, h("b", {}, `${ok} of ${draft.sentences.length}`), ok === 1 && draft.sentences.length === 1 ? " sentence is fine" : " sentences are fine") : null),
       draft.title ? p(draft.title, "name") : null,
       draft.ai && !done() && mode !== "edit" ? p("The AI wrote the first draft. Make it sound like you before you say yes.", "dim") : null,
@@ -595,7 +522,7 @@ async function draftPage(here, number) {
       } else if (worst.verdict === "blank") acts.push(big("Write it", editAt(s)), several ? button(...drop) : null);
       else if (s.light === "stop" && !lone) acts.push(big("Change it", editAt(s)), several ? button(...drop) : null);
       else if (s.light === "stop") acts.push(big(...drop), worst.verdict === "not_found" ? button("It is true, I vouch for it", vouch(worst)) : several ? button("Change it", editAt(s)) : null);
-      else if (worst.verdict === "ai_opinion") acts.push(big("Yes, I think so too", keep), button("Change it", editAt(s)));
+      else if (["ai_opinion", "about_client"].includes(worst.verdict)) acts.push(big(worst.verdict === "ai_opinion" ? "Yes, I think so too" : "Yes, that is right", keep), button("Change it", editAt(s)));
       else if (["too_strong", "odd_tag", "ai_link"].includes(worst.verdict)) acts.push(big("Change it", editAt(s)), button("Keep mine", keep));
     }
     if (picked !== null && !(left.length && left[0] === i)) acts.push(button(open && left.length ? "Go to what is left" : "Back", next));
@@ -617,8 +544,10 @@ async function draftPage(here, number) {
     }
     if (picked !== null && draft.sentences[picked]?.claims.length) return about1(picked);
     if (draft.state === "posted") {
-      return sheet(steps(), isPost() ? "Posted." : "Pasted.", p(new Date(draft.posted_at).toLocaleString(undefined, { dateStyle: "long", timeStyle: "short" })),
-        [big("Copy text", copy), draft.post_url ? link(draft.post_url, "See it on LinkedIn") : null]);
+      if (isPost() && (!draft.numbers || mode === "numbers")) return numbers();
+      const n = draft.numbers;
+      return sheet(steps(), n ? `${n.views} views.` : gig ? "Sent." : isPost() ? "Posted." : "Pasted.", [n ? p(`${n.reactions} reactions, ${n.comments} comments. ${draft.compared}`) : null, p(new Date(draft.posted_at).toLocaleString(undefined, { dateStyle: "long", timeStyle: "short" }))],
+        [gig ? h("a", { class: "big", href: home }, "Back to the job") : n ? big("Change the numbers", () => { mode = "numbers"; draw(); }) : null, gig || n ? button("Copy text", copy) : big("Copy text", copy), draft.post_url ? link(draft.post_url, "See it on LinkedIn") : null]);
     }
     if (draft.state === "posting") return sheet(steps(), "Sending it to LinkedIn…", p("This happens once."), big("Look again", go));
     if (draft.state === "unsure") {
@@ -640,21 +569,35 @@ async function draftPage(here, number) {
   const link = (url, text) => { const a = outside(url, text); a.className = "sec"; return a; };
   const linkBig = (url, text) => { const a = outside(url, text); a.className = "big"; return a; };
 
+  // LinkedIn does not give these numbers to small apps, so you read them there and type them here.
+  const numbers = () => {
+    const boxes = [["views", "Views"], ["reactions", "Reactions"], ["comments", "Comments"]].map(([name, text]) =>
+      [name, text, h("input", { type: "text", inputmode: "numeric", class: "field", "data-focus": name, placeholder: "0" })]);
+    boxes.forEach(([name, , box]) => { box.value = draft.numbers ? draft.numbers[name] : ""; });
+    return sheet(steps(), "Posted. How did it do?", [p("In a day or two, type in what LinkedIn shows."),
+      h("div", { class: "trio" }, boxes.map(([, text, box]) => h("label", { class: "ask" }, text, box)))],
+      [big("Save the numbers", async () => {
+        if (!boxes[0][2].value.trim()) { boxes[0][2].focus(); throw new Problem("Type the views first."); }
+        await change("numbers", Object.fromEntries(boxes.map(([name, , box]) => [name, box.value])));
+        draw();
+      }), h("div", { class: "pairs" }, button("Copy text", copy), draft.post_url ? link(draft.post_url, "See it on LinkedIn") : link("https://www.linkedin.com/in/me/recent-activity/all/", "Open my posts"))]);
+  };
+
   const approved = () => {
     if (mode === "post") {
       return sheet(steps(), "Who may see it?", p(`It goes out now as ${linkedin.name || "you"}, once.`),
         [big("Post for everyone", postNow("PUBLIC")), button("Post for connections only", postNow("CONNECTIONS")), button("Not now", () => { mode = ""; draw(); })]);
     }
     const direct = linkedin.connected && isPost();
-    return sheet(steps(), "Approved.", p("You said yes to exactly these words. Any change takes the yes away."), [
+    return sheet(steps(), "Approved.", p(gig ? "Copy it, open the job, and send it yourself. Then tell me you sent it." : "You said yes to exactly these words. Any change takes the yes away."), [
       direct ? big("Post to LinkedIn", () => { mode = "post"; draw(); }) : big("Copy text", copy),
-      h("div", { class: "pairs" }, direct ? button("Copy text", copy) : isPost() ? link("https://www.linkedin.com/feed/", "Open LinkedIn") : link("https://www.linkedin.com/in/me/", "Open my profile"),
-        button(isPost() ? "I posted it" : "I pasted it", async () => { await change("posted", {}); draw(); toast(isPost() ? "Saved in your list as posted." : "Noted."); }))]);
+      h("div", { class: "pairs" }, direct ? button("Copy text", copy) : gig ? (gig.url ? link(gig.url, "Open the job") : null) : isPost() ? link("https://www.linkedin.com/feed/", "Open LinkedIn") : link("https://www.linkedin.com/in/me/", "Open my profile"),
+        button(gig ? "I sent it" : isPost() ? "I posted it" : "I pasted it", async () => { await change("posted", {}); draw(); toast(gig ? "Noted. I will ask you in 3 days if they answered." : isPost() ? "Saved in your list as posted." : "Noted."); }))]);
   };
 
   const approve = async ok => { await change("approve", { hash: draft.hash, cautions_ok: ok }); draw(); toast("Approved, for exactly these words."); };
-  const copy = async () => toast(await copyText(draft.text) ? "Copied. Paste it into LinkedIn." : "This browser did not allow copying. Press Edit and copy the text by hand.");
-  const removeDraft = async () => { await api(`/api/drafts/${number}/delete`, {}); location.hash = isPost() ? "#/" : "#/profile"; };
+  const copy = async () => toast(await copyText(draft.text) ? `Copied. Paste it into ${place}.` : "This browser did not allow copying. Press Edit and copy the text by hand.");
+  const removeDraft = async () => { await api(`/api/drafts/${number}/delete`, {}); location.hash = home; };
   const settle = async there => { await change("settle", { is_there: there }); draw(); };
   let sending = false;
   const postNow = visible_to => async () => {
@@ -690,7 +633,7 @@ async function draftPage(here, number) {
     wasOn = name;
   };
 
-  markTab(isPost() ? "#/" : "#/profile");
+  markTab(tab);
   if (unsaved.get() !== null && !running() && !done()) {
     mode = "edit";
     toast("Your changes are still here. They are not saved yet.");
@@ -724,6 +667,8 @@ async function settingsPage(here) {
   paint("settings", [h("h1", {}, "Settings"), h("ul", { class: "rows" },
     ON_LAPTOP ? row("#/phone", "Phone", "Use Bellproof on your phone, and see which phones are paired.") : far("Phone", "Change this on the laptop."),
     ON_LAPTOP ? row("#/linkedin", "LinkedIn", "Optional: post straight from here.") : far("LinkedIn", "Connect it on the laptop."),
+    ON_LAPTOP ? row("#/upwork", "Upwork", "Optional: let me look for jobs and read messages there.") : far("Upwork", "Connect it on the laptop."),
+    row("#/facts", "Facts about me", "True things your code cannot show."),
     row("#/private", "Private words", "Names that must never go out."),
     row("#/exam", "Exam", "Mark the right answers, so the checker can get a score."),
     h("li", {}, h("label", { class: "row" }, h("span", {}, h("span", { class: "heavy" }, "Bell"), h("small", {}, "A soft ring when every fact in a post is backed. Off by default, on this device only.")), bell)))]);

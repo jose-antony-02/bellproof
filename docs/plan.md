@@ -21,11 +21,15 @@ Think of a strict friend who reads your post before you send it.
 | 4. Drafting (**built**) | Post ideas and drafts from your repos |
 | 5. Posting (**built**, not yet tried with the real LinkedIn) | The post goes to LinkedIn |
 | 6. Profile help (**built**) | Suggestions for your headline, About and skills, which you paste yourself |
+| 7. Home (**built**) | Say what you want; it says what it understood and asks before it acts |
+| 8. Jobs (**built**) | Paste a job, see what you can show, get a checked proposal, follow it to the end |
+| 9. Finding jobs (**built**, not yet tried with a real Upwork sign-in) | Free public lists and Upwork, read only, by your own rules |
 
 ## Rules built in
 
 - A person approves every post. No timer, no scheduling, no automatic retry. LinkedIn's [API terms](https://www.linkedin.com/legal/l/api-terms-of-use) forbid using the API to automate posting.
 - The writing AI has no way to post. Only your click does.
+- A proposal is never sent by the app, and nothing that costs money can be started from it.
 - If the text changes, it is checked again and needs a new Yes.
 - Profile files, keys and private words stay on your computer, never in this repository.
 - The app never reads or stores your AI sign-in.
@@ -42,4 +46,4 @@ Think of a strict friend who reads your post before you send it.
 
 ## Not in version 1
 
-Scheduling, images, analytics, comments, other users, warnings when an old claim stops being true, interview questions.
+Scheduling, images, automatic post numbers, comments, other users, warnings when an old claim stops being true, interview questions.

@@ -40,6 +40,7 @@ STATIC = {
     "/": ("index.html", "text/html; charset=utf-8"),
     "/app.css": ("app.css", "text/css; charset=utf-8"),
     "/app.js": ("app.js", "text/javascript; charset=utf-8"),
+    "/desk.js": ("desk.js", "text/javascript; charset=utf-8"),
     "/logo.svg": ("logo.svg", "image/svg+xml"),
     "/app.webmanifest": ("app.webmanifest", "application/manifest+json"),
     "/icon-180.png": ("icon-180.png", "image/png"),
@@ -117,7 +118,7 @@ def page_token(token):
     return hmac.new(token.encode(), b"bellproof page", hashlib.sha256).hexdigest()
 
 
-LAPTOP_ONLY = ("/api/phone", "/api/linkedin/", "/api/profile/file")
+LAPTOP_ONLY = ("/api/phone", "/api/linkedin/", "/api/profile/file", "/api/upwork/")
 MAX_FILE = 100_000_000  # a profile download; only a few small files in it are opened
 
 
@@ -150,6 +151,28 @@ def linkedin_routes(app, redirect):
         ("POST", r"/api/drafts/(\d+)/post",
          lambda r, n: app.post(n, r.body.get("hash"), r.body.get("visible_to"))),
         ("POST", r"/api/drafts/(\d+)/settle", lambda r, n: app.settle(n, r.body.get("is_there"))),
+    ]
+
+
+def desk_routes(desk):
+    return [
+        ("GET", r"/api/home", lambda r: desk.home()),
+        ("POST", r"/api/ask", lambda r: desk.ask(r.body.get("message", ""))),
+        ("POST", r"/api/ask/forget", lambda r: desk.forget_ask()),
+        ("POST", r"/api/drafts/(\d+)/numbers", lambda r, n: desk.set_numbers(n, r.body)),
+        ("GET", r"/api/jobs", lambda r: desk.view()),
+        ("POST", r"/api/jobs", lambda r: desk.add(r.body.get("text", ""), r.body.get("url", ""), r.body.get("taken", ""))),
+        ("POST", r"/api/jobs/find", lambda r: desk.find(r.body.get("words", []))),
+        ("POST", r"/api/jobs/rules", lambda r: desk.set_rules(r.body)),
+        ("POST", r"/api/jobs/facts", lambda r: desk.set_facts(r.body.get("facts", ""))),
+        ("POST", r"/api/jobs/hide", lambda r: desk.hide(r.body.get("url", ""))),
+        ("GET", r"/api/jobs/(\d+)", lambda r, n: desk.gig_view(n)),
+        ("POST", r"/api/jobs/(\d+)/compare", lambda r, n: desk.compare(n, r.body.get("repos"))),
+        ("POST", r"/api/jobs/(\d+)/write", lambda r, n: desk.write(n, r.body.get("message", ""))),
+        ("POST", r"/api/jobs/(\d+)/move", lambda r, n: desk.move(n, r.body.get("state"))),
+        ("POST", r"/api/jobs/(\d+)/delete", lambda r, n: desk.delete(n)),
+        ("POST", r"/api/upwork/check", lambda r: desk.upwork_check()),
+        ("POST", r"/api/upwork/off", lambda r: desk.upwork_off()),
     ]
 
 
@@ -371,7 +394,7 @@ class Server(ThreadingHTTPServer):
         self.url = f"http://{address[0]}:{port}"
         self.hosts = {f"{address[0]}:{port}"}
         self.redirect = f"http://localhost:{port}{CALLBACK}"
-        self.routes = routes(app) + phone_routes(self.phone, doors) + linkedin_routes(app, self.redirect)
+        self.routes = routes(app) + desk_routes(app.desk) + phone_routes(self.phone, doors) + linkedin_routes(app, self.redirect)
 
     def open_for_phone(self, address):
         return Server(self.app, self.doors, (address, self.server_address[1]), phone=self.phone)

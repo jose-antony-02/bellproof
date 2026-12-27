@@ -1,10 +1,10 @@
 # Bellproof
 
-A helper for LinkedIn posts that asks "show me" before anything goes out.
+A helper for freelancers and builders that asks "show me" before anything goes out.
 
-The goal: it drafts a post, checks each sentence against your public GitHub work, shows the evidence, and posts only after you say yes.
+It writes LinkedIn posts, job proposals and profile text. It checks each sentence against your public GitHub work, shows the evidence, and nothing leaves before you say yes.
 
-**Status:** you can paste a post, see it turn heavy where your work backs it, and approve, edit or reject it. See [the plan](docs/plan.md).
+**Status:** posts, jobs and profile work. Nobody has yet tried it with a real LinkedIn or Upwork sign-in. See [the plan](docs/plan.md).
 
 **No score yet.** The exam has 72 claims, but the right answers are not all marked, so there is no number to show.
 
@@ -37,15 +37,31 @@ Not on Windows? Run this in the project folder:
 python -m bellproof
 ```
 
-## Get a first draft
+## Home: just say it
 
-1. Open **Ideas**, tick your public repos, and press **Suggest 3 ideas**. Each idea shows the real line it rests on. Or type your own idea.
-2. Press **Write this one**. The draft is checked straight away.
+Type what you want in your own words, or paste a job or a post. Bellproof says what it understood, and does it only after you press the button. Below that you see what waits for your yes, and news.
+
+## Win a job
+
+1. Open **Jobs**. Paste a job from any site, or press **I have no job yet** to look through free public job lists with your own rules.
+2. You see what the client wants, and for each point the line in your work that shows it: all of it, partly, or not at all. Plain code also warns about usual scam signs, such as a fee you must pay.
+3. Press **Write my proposal**. It goes through the same checker as a post.
+4. Copy it and send it yourself. Bellproof never sends a proposal.
+5. Paste what the client answers, and it drafts your reply.
+
+Things your code cannot show, such as years of work, go under **Facts about me**. They count, but stay amber. Where jobs come from, how to connect Upwork, and what is locked: [docs/jobs.md](docs/jobs.md).
+
+## Write a post
+
+Open **Posts** and pick what you have: a text, an idea, or nothing yet.
+
+1. With nothing yet, tick your public repos and press **Find 3 ideas**. Each idea shows the real line it rests on.
+2. Press **Write this one**, or **Write a draft** for your own idea. The draft is checked straight away.
 3. Fill the `[your words: ...]` gaps (press **Write it**). The AI leaves them where only you know the answer. A post with a gap cannot be approved.
 
 - The AI may not invent numbers, feelings or experiences. If an opinion of its own slips in, it turns amber until you make it yours.
 - Topics you already used or already saw do not come back (a simple word comparison, so it can miss some).
-- **Private words:** list client or project names under **Private words** (on the Ideas page and in Settings). Plain code stops any text that has one, before it goes to the AI or out.
+- **Private words:** list client or project names in Settings, under **Private words**. Plain code stops any text that has one, before it goes to the AI or out.
 
 ## Check a post
 
@@ -58,6 +74,7 @@ python -m bellproof
 4. Tap any sentence to see why, and **Show the line** for the evidence. A line with only links or hashtags has nothing to prove, so it does not block you. A hashtag for a technology your work does not show turns amber.
 5. The panel turns green only when every sentence is green. Then press **Approve**. Your yes counts for those exact words only. Any change needs a new check.
 6. Press **Copy text** and paste it into LinkedIn.
+7. After a day or two, type in the views, reactions and comments you see there. After a few posts it tells you which did better than usual. LinkedIn gives these numbers to approved apps only, so Bellproof cannot fetch them.
 
 If you reach your Claude plan limit, the app says so and keeps what it already checked.
 
@@ -87,11 +104,11 @@ Open **Settings**, then **Phone**, turn it on, and scan the code. The laptop mus
 - A browser needs a key. The start command gives one to your browser.
 - Other websites cannot read it or press its buttons (own address only, own page only, secret token).
 - Your posts and settings stay in the `data/` folder, which Git ignores.
-- What Claude sees: your post, and matching pieces of the public repos you picked.
+- What Claude sees: what you type or paste, your facts about you, and matching pieces of the public repos you picked.
 
 ## Settings
 
-**Settings** is at the top right, on the laptop and on the phone. It holds Phone, LinkedIn, Private words, Exam, and the bell: a soft ring when every fact is backed. The bell is off until you switch it on.
+**Settings** is at the top right, on the laptop and on the phone. It holds Phone, LinkedIn, Upwork, Facts about me, Private words, Exam, and the bell: a soft ring when every fact is backed. The bell is off until you switch it on.
 
 ## Command line
 
@@ -135,7 +152,7 @@ Optional: `python -m bellproof mark-posts` asks you to list the claims in a few 
 - It does not check who wrote the code, or whether a repo is a fork.
 - Search is by keyword, so it can miss evidence that uses different words.
 - The number and name checks are simple rules. They can block a true claim.
-- Text from a repo goes to the AI you pick. Claude gets no tools, so text hidden in a repo cannot make it do anything, but it could still sway a verdict.
+- Text from a repo goes to the AI you pick. Claude gets no tools, so text hidden in a repo or a job cannot make it do anything, but it could still sway a verdict. The one exception is Upwork, where it gets reading tools only ([how](docs/jobs.md)).
 
 ## Tests
 

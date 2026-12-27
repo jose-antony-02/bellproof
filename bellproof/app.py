@@ -1,16 +1,19 @@
 """What the buttons on the page do. No web code in here (that is server.py)."""
 
+import json
 import threading
 import time
 from pathlib import Path
 
-from . import backends, claims, drafting, exam, github, marking, profile, review
+from . import backends, claims, drafting, exam, feeds, gigs, github, marking, profile, review
 from .checker import Checker
+from .desk import Desk
 from .evidence import (RepoIndex, commit_sources, fetch_repo, head_of, parse_repo,
                        read_text, tracked_files)
 from .jobs import Jobs
 from .linkedin import LinkedIn, NotPosted, Unsure, post_url
 from .store import APPROVED, POSTED, UNSURE, Refused, Store
+from .upwork import Upwork
 from .vault import WindowsVault
 
 DATA = Path("data")
@@ -26,12 +29,15 @@ def whole_number(value):
 
 class App:
     def __init__(self, data=DATA, exam_dir=exam.EXAM_DIR, make_backend=backends.make_backend,
-                 fetch=fetch_repo, list_repos=github.public_repos, linkedin=None):
+                 fetch=fetch_repo, list_repos=github.public_repos, linkedin=None,
+                 fetch_jobs=feeds.fetch, upwork=None):
         self.data = Path(data)
         self.exam_dir = Path(exam_dir)
         self.store = Store(self.data / "app.db")
         self.jobs = Jobs()
         self.linkedin = linkedin or LinkedIn(WindowsVault())
+        self.fetch_jobs = fetch_jobs
+        self.desk = Desk(self, upwork or Upwork())
         self._make_backend = make_backend
         self._fetch = fetch
         self._list_repos = list_repos
@@ -72,28 +78,31 @@ class App:
             self._fetched[repo] = time.monotonic()
             return folder
 
-    def look_at(self, repos, progress):
-        """Search index and exact version of each repo."""
+    def look_at(self, repos, progress, facts=()):
+        """Search index and exact version of each repo. `facts` are things you say about yourself."""
         folders = {}
         for number, repo in enumerate(repos):
             progress(f"Getting {repo}", number, len(repos))
             folders[repo] = self.folder(repo)
         versions = {repo: head_of(folder) for repo, folder in folders.items()}
-        key = tuple(sorted(versions.items()))
+        key = tuple(sorted(versions.items())) + tuple(facts)
         if key not in self._indexes:
             progress("Reading the files", 0, 0)
-            self._indexes = {key: RepoIndex.from_folders(folders)}  # keep one, they are big
+            index = RepoIndex.from_folders(folders)
+            if facts:
+                index = RepoIndex(index.sources + gigs.fact_sources(facts), index.file_list)
+            self._indexes = {key: index}  # keep one, they are big
         return self._indexes[key], versions
 
     def confirmed(self):
         file = self.data / "confirmed.txt"
         return [l for l in file.read_text(encoding="utf-8").splitlines() if l.strip()] if file.exists() else []
 
-    def check_against(self, text, repos, progress, ai_text=""):
+    def check_against(self, text, repos, progress, ai_text="", job=""):
         self.refuse_private_words(text)  # before anything is sent to the AI
-        index, versions = self.look_at(repos, progress)
+        index, versions = self.look_at(repos, progress, self.desk.facts())
         checker = Checker(index, self.brain(), repos, self.confirmed())
-        return review.doubt_ai_opinions(review.check_text(text, checker, versions, progress), text, ai_text)
+        return review.doubt_ai_opinions(review.check_text(text, checker, versions, progress, job), text, ai_text)
 
     # ---- private words ----
 
@@ -160,8 +169,22 @@ class App:
             "checked": bool(check), "light": check["light"] if check else "",
             "sentences": [{**s, "text": draft["text"][s["start"]:s["end"]]} for s in sentences],
             "stops": self.stops(draft), "cautions": self.cautions(draft),
-            "job": job if job and job["ref"] == draft["id"] else None,
+            "numbers": json.loads(draft["numbers"]) if draft["numbers"] else None, "compared": self.desk.compared(draft),
+            "gig": self.gig_line(draft["gig"]), "job": self.job_of(draft, job),
         }
+
+    def gig_line(self, number):
+        """The job this text is for."""
+        if not number:
+            return None
+        gig = self.store.gig(number)
+        return {name: gig[name] for name in ("id", "title", "client", "url", "source")}
+
+    @staticmethod
+    def job_of(draft, job):
+        mine = job and (job["ref"] == draft["id"] and job["kind"] in ("check", "draft")
+                        or job["kind"] == "words" and job["result"] == draft["id"])
+        return job if mine else None
 
     def stops(self, draft):
         """Plain reasons why this may not be approved yet."""
@@ -193,14 +216,15 @@ class App:
         draft = self.store.draft(whole_number(number))
         if draft["state"] not in ("held", "approved", "rejected"):
             raise Refused("This post is finished. Start a new one.")
-        if not draft["repos"]:
+        if not draft["repos"] and not self.desk.facts():
             raise ValueError("Pick at least one repo to check against.")
 
         self.jobs.start("check", draft["id"], lambda job: self.run_check(draft, job))
         return self.draft_view(number)
 
     def run_check(self, draft, job):
-        check = self.check_against(draft["text"], draft["repos"], job.progress, draft["ai_text"])
+        check = self.check_against(draft["text"], draft["repos"], job.progress, draft["ai_text"],
+                                   self.desk.client_words(draft["gig"]))
         if not self.store.save_check(draft["id"], draft["text"], draft["repos"], check):
             raise ValueError("You changed the text while it was being checked. Check it again.")
 
@@ -296,8 +320,11 @@ class App:
         return self.draft_view(number)
 
     def mark_posted(self, number):
-        self.refuse_private_words(self.store.draft(whole_number(number))["text"])
-        self.store.mark_posted(whole_number(number))
+        draft = self.store.draft(whole_number(number))
+        self.refuse_private_words(draft["text"])
+        self.store.mark_posted(draft["id"])
+        if draft["gig"]:
+            self.desk.sent(draft)
         return self.draft_view(number)
 
     def post(self, number, seen_hash, visible_to):

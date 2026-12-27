@@ -16,6 +16,11 @@ CREATE TABLE IF NOT EXISTS drafts (
     text TEXT NOT NULL, repos TEXT NOT NULL, state TEXT NOT NULL DEFAULT 'held',
     checked TEXT, checked_hash TEXT, approved_hash TEXT,
     created TEXT NOT NULL, updated TEXT NOT NULL, posted_at TEXT, post_ref TEXT);
+CREATE TABLE IF NOT EXISTS gigs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, source TEXT NOT NULL, url TEXT NOT NULL DEFAULT '', title TEXT NOT NULL,
+    client TEXT NOT NULL DEFAULT '', pay TEXT NOT NULL DEFAULT '', text TEXT NOT NULL, state TEXT NOT NULL DEFAULT 'open',
+    fit TEXT, repos TEXT NOT NULL DEFAULT '[]', said TEXT NOT NULL DEFAULT '',
+    created TEXT NOT NULL, updated TEXT NOT NULL, sent_at TEXT);
 CREATE TABLE IF NOT EXISTS settings (name TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS devices (
     token_hash TEXT PRIMARY KEY, role TEXT NOT NULL, name TEXT NOT NULL, added TEXT NOT NULL,
@@ -46,6 +51,9 @@ class Store:
             self._db.executescript(TABLES)
             if "ai_text" not in [row["name"] for row in self._db.execute("PRAGMA table_info(drafts)")]:
                 self._db.execute("ALTER TABLE drafts ADD COLUMN ai_text TEXT NOT NULL DEFAULT ''")
+            if "gig" not in [row["name"] for row in self._db.execute("PRAGMA table_info(drafts)")]:
+                self._db.execute("ALTER TABLE drafts ADD COLUMN gig INTEGER")
+                self._db.execute("ALTER TABLE drafts ADD COLUMN numbers TEXT")
 
     def close(self):
         self._db.close()
@@ -70,11 +78,11 @@ class Store:
 
     # ---- drafts ----
 
-    def add_draft(self, text, repos, kind="post", title="", ai_text=""):
+    def add_draft(self, text, repos, kind="post", title="", ai_text="", gig=None):
         with self._lock, self._db:
             return self._db.execute(
-                "INSERT INTO drafts (kind, title, text, repos, created, updated, ai_text) VALUES (?, ?, ?, ?, ?, ?, ?)",
-                (kind, title, text, json.dumps(repos), now(), now(), ai_text)).lastrowid
+                "INSERT INTO drafts (kind, title, text, repos, created, updated, ai_text, gig) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                (kind, title, text, json.dumps(repos), now(), now(), ai_text, gig)).lastrowid
 
     def draft(self, number):
         found = self.rows("SELECT * FROM drafts WHERE id = ?", (number,))
@@ -90,7 +98,7 @@ class Store:
 
     def drafts(self, kind="post"):
         return self.rows(
-            "SELECT id, title, substr(text, 1, 160) AS start, state, updated, posted_at, post_ref "
+            "SELECT id, title, substr(text, 1, 160) AS start, state, updated, posted_at, post_ref, numbers "
             "FROM drafts WHERE kind = ? ORDER BY updated DESC, id DESC LIMIT 200", (kind,))
 
     def edit(self, number, text, repos, seen):
@@ -144,6 +152,28 @@ class Store:
         self.run("UPDATE drafts SET state = ?, post_ref = ?, posted_at = ?, updated = ? "
                  "WHERE id = ? AND state IN ('posting', 'unsure')",
                  (state, post_ref, now() if state == POSTED else None, now(), number))
+
+    # ---- jobs. open -> sent -> replied -> won or lost ----
+
+    def add_gig(self, source, title, text, url="", client="", pay=""):
+        with self._lock, self._db:
+            return self._db.execute(
+                "INSERT INTO gigs (source, url, title, client, pay, text, created, updated) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                (source, url, title, client, pay, text, now(), now())).lastrowid
+
+    def gig(self, number):
+        found = self.rows("SELECT * FROM gigs WHERE id = ?", (number,))
+        if not found:
+            raise KeyError("That job is gone.")
+        gig = found[0]
+        gig["fit"] = json.loads(gig["fit"]) if gig["fit"] else None
+        gig["repos"] = json.loads(gig["repos"])
+        return gig
+
+    def change_gig(self, number, **values):
+        names = ", ".join(f"{name} = ?" for name in values)  # names come from our own code only
+        if not self.run(f"UPDATE gigs SET {names}, updated = ? WHERE id = ?", (*values.values(), now(), number)):
+            raise KeyError("That job is gone.")
 
     def after_a_crash(self):
         """If the app stopped in the middle of posting, nobody knows whether it went out."""
